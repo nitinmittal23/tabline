@@ -262,10 +262,8 @@ struct TabBar: View {
 
             Button {
                 Haptics.tap()
-                // No groups yet: an expense needs one, so start there.
-                if session.home?.groups.isEmpty ?? false { router.sheet = .newGroup } else {
-                    router.sheet = .addExpense(groupId: currentGroup, editing: nil)
-                }
+                // Inside a group it goes there; anywhere else you pick people and the group follows.
+                router.sheet = .addExpense(groupId: currentGroup, editing: nil)
             } label: {
                 Image(systemName: "plus").font(.system(size: 24, weight: .medium)).foregroundStyle(T.text)
                     .frame(width: 64, height: 64)

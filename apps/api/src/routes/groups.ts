@@ -11,7 +11,7 @@ import { mustUser, requireAuth, type AuthVars } from "../lib/auth.js";
 import { chain, verifyUsdcTransfer } from "../lib/chain.js";
 import { isMember, loadLedgers } from "../lib/ledger.js";
 import { zValidator } from "../lib/validate.js";
-import { usersByEmail } from "./contacts.js";
+import { usersForPeople } from "./contacts.js";
 import { sendSponsoredUsdc } from "../lib/privy.js";
 
 const { groups, groupMembers, invites, expenses, expenseShares, settlements, users, contacts } = schema;
@@ -21,8 +21,10 @@ const INVITE_TTL_DAYS = 14;
 const NewGroup = z.object({
   name: z.string().trim().min(1).max(40),
   symbol: z.string().max(60).optional(),
-  /** Emails from my saved people. Those already on Tabline join right away; the rest get the invite link. */
+  /** Emails from my saved people. Anyone not on Tabline yet joins as a placeholder they take over later. */
   memberEmails: z.array(z.string().trim().toLowerCase().email()).max(100).optional(),
+  /** People I already share a group with, by id. */
+  memberUserIds: z.array(z.string().uuid()).max(100).optional(),
 });
 
 const GroupPatch = z
@@ -107,11 +109,11 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
     const iOwe = list.reduce((a, g) => a + Math.max(0, -g.myBalanceCents), 0);
 
     // Per-friend totals from each group's simplified plan: what I actually pay or get from them.
-    const friends = new Map<string, { id: string; name: string; avatarUrl: string | null; netCents: number; groupCount: number }>();
+    const friends = new Map<string, { id: string; name: string; avatarUrl: string | null; placeholder: boolean; netCents: number; groupCount: number }>();
     for (const l of ledgers.values()) {
       for (const m of l.members) {
         if (m.id === me.id) continue;
-        const f = friends.get(m.id) ?? { id: m.id, name: m.name, avatarUrl: m.avatarUrl, netCents: 0, groupCount: 0 };
+        const f = friends.get(m.id) ?? { id: m.id, name: m.name, avatarUrl: m.avatarUrl, placeholder: m.placeholder, netCents: 0, groupCount: 0 };
         f.groupCount += 1;
         friends.set(m.id, f);
       }
@@ -143,16 +145,32 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
           ),
         )
       : new Set<string>();
-    const onTabline = await usersByEmail(wanted.filter((e) => saved.has(e)));
+    const names = new Map(
+      (await db.select({ email: contacts.email, name: contacts.name }).from(contacts).where(eq(contacts.ownerId, me.id))).map((r) => [r.email, r.name]),
+    );
+    const byEmail = await usersForPeople(wanted.filter((e) => saved.has(e)).map((email) => ({ email, name: names.get(email) })));
+    // Ids are only accepted for people I already share a group with.
+    const askedIds = [...new Set(body.memberUserIds ?? [])].filter((u) => u !== me.id);
+    let knownIds: string[] = [];
+    if (askedIds.length) {
+      const mine = (await db.select({ g: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, me.id))).map((r) => r.g);
+      knownIds = mine.length
+        ? [...new Set((await db.select({ u: groupMembers.userId }).from(groupMembers).where(and(inArray(groupMembers.groupId, mine), inArray(groupMembers.userId, askedIds)))).map((r) => r.u))]
+        : [];
+    }
+    const memberIds = [...new Set([...[...byEmail.values()].map((u) => u.id), ...knownIds])].filter((u) => u !== me.id);
     const group = await db.transaction(async (tx) => {
       const [g] = await tx.insert(groups).values({ name: body.name, symbol: body.symbol, createdBy: me.id }).returning();
       await tx.insert(groupMembers).values([
         { groupId: g!.id, userId: me.id, role: "owner" as const },
-        ...[...onTabline.values()].filter((u) => u.id !== me.id).map((u) => ({ groupId: g!.id, userId: u.id })),
+        ...memberIds.map((userId) => ({ groupId: g!.id, userId })),
       ]).onConflictDoNothing();
       return g!;
     });
-    return c.json({ group, added: [...onTabline.keys()], needInvite: wanted.filter((e) => !onTabline.has(e)) }, 201);
+    return c.json(
+      { group, added: [...byEmail.keys()], needInvite: [], members: [...byEmail].map(([email, u]) => ({ email, id: u.id })) },
+      201,
+    );
   })
 
   .get("/:id", async (c) => {
@@ -195,14 +213,17 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
     const saved = (
       await db.select({ email: contacts.email }).from(contacts).where(and(eq(contacts.ownerId, me.id), inArray(contacts.email, wanted)))
     ).map((r) => r.email);
-    const onTabline = await usersByEmail(saved);
-    if (onTabline.size) {
+    const names = new Map(
+      (await db.select({ email: contacts.email, name: contacts.name }).from(contacts).where(eq(contacts.ownerId, me.id))).map((r) => [r.email, r.name]),
+    );
+    const people = await usersForPeople(saved.map((email) => ({ email, name: names.get(email) })));
+    if (people.size) {
       await db
         .insert(groupMembers)
-        .values([...onTabline.values()].map((u) => ({ groupId: id, userId: u.id })))
+        .values([...people.values()].map((u) => ({ groupId: id, userId: u.id })))
         .onConflictDoNothing();
     }
-    return c.json({ added: [...onTabline.keys()], needInvite: wanted.filter((e) => !onTabline.has(e)) });
+    return c.json({ added: [...people.keys()], needInvite: wanted.filter((e) => !people.has(e)) });
   })
 
   /** The owner removes someone. Only when that person is settled up, so no debt disappears. */

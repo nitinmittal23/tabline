@@ -26,18 +26,38 @@ export type ContactView = {
   email: string;
   name: string;
   favorite: boolean;
-  /** Set when someone with this email already uses Tabline. */
-  user: { id: string; name: string; avatarUrl: string | null } | null;
+  /** Set when this email is a Tabline user. `placeholder` means they were added to a group but haven't joined yet. */
+  user: { id: string; name: string; avatarUrl: string | null; placeholder: boolean } | null;
 };
 
 /** Tabline users whose email is in `emails` (case-insensitive), keyed by lowercased email. */
+/**
+ * Everyone in `people` as a Tabline user: real accounts where they exist, otherwise a placeholder
+ * member that the person takes over when they sign up with that email.
+ */
+export async function usersForPeople(people: { email: string; name?: string }[]) {
+  const emails = [...new Set(people.map((p) => p.email.toLowerCase()))];
+  const found = await usersByEmail(emails);
+  for (const email of emails.filter((e) => !found.has(e))) {
+    const given = people.find((p) => p.email.toLowerCase() === email)?.name?.trim();
+    const name = given || email.split("@")[0]!.replace(/[._-]+/g, " ").replace(/\b\w/g, (ch) => ch.toUpperCase());
+    const [u] = await db
+      .insert(users)
+      .values({ privyId: `pending:${email}`, name, email, placeholder: true })
+      .onConflictDoNothing()
+      .returning({ id: users.id, name: users.name, avatarUrl: users.avatarUrl, placeholder: users.placeholder });
+    if (u) found.set(email, u);
+  }
+  return found;
+}
+
 export async function usersByEmail(emails: string[]) {
-  if (emails.length === 0) return new Map<string, { id: string; name: string; avatarUrl: string | null }>();
+  if (emails.length === 0) return new Map<string, { id: string; name: string; avatarUrl: string | null; placeholder: boolean }>();
   const rows = await db
-    .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl, email: sql<string>`lower(${users.email})` })
+    .select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl, placeholder: users.placeholder, email: sql<string>`lower(${users.email})` })
     .from(users)
     .where(inArray(sql`lower(${users.email})`, emails));
-  return new Map(rows.map((r) => [r.email, { id: r.id, name: r.name, avatarUrl: r.avatarUrl }]));
+  return new Map(rows.map((r) => [r.email, { id: r.id, name: r.name, avatarUrl: r.avatarUrl, placeholder: r.placeholder }]));
 }
 
 async function listFor(ownerId: string, ownEmail: string | null): Promise<ContactView[]> {
@@ -46,7 +66,7 @@ async function listFor(ownerId: string, ownEmail: string | null): Promise<Contac
   return rows
     .filter((r) => r.email !== ownEmail?.toLowerCase())
     .map((r) => ({ email: r.email, name: r.name, favorite: r.favorite, user: found.get(r.email) ?? null }))
-    .sort((a, b) => Number(b.favorite) - Number(a.favorite) || Number(!!b.user) - Number(!!a.user) || a.name.localeCompare(b.name));
+    .sort((a, b) => Number(b.favorite) - Number(a.favorite) || Number(!!b.user && !b.user.placeholder) - Number(!!a.user && !a.user.placeholder) || a.name.localeCompare(b.name));
 }
 
 /** A user's saved people: synced from their phone or added by hand, with favorites and who's already on Tabline. */

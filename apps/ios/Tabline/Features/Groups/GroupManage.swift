@@ -167,7 +167,7 @@ struct PeoplePicker: View {
                                         Avatar(id: p.user?.id ?? p.email, name: p.name, url: p.user?.avatarUrl, size: 40)
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(p.name).font(T.ui(16))
-                                            Text(p.user != nil ? "On Tabline" : "Not on Tabline yet, gets an invite").font(T.ui(13)).foregroundStyle(T.muted)
+                                            Text(p.user != nil && p.user?.placeholder != true ? "On Tabline" : "Not on Tabline yet").font(T.ui(13)).foregroundStyle(T.muted)
                                         }
                                         Spacer()
                                         Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 24))
@@ -250,7 +250,7 @@ struct MembersSection: View {
                         Avatar(id: m.id, name: m.name, url: m.avatarUrl, size: 40)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(m.id == myId ? "You" : m.name).font(T.ui(16))
-                            Text(m.role == "owner" ? "Made the group" : m.balanceCents == 0 ? "Settled up" : "Has an open balance").font(T.ui(13)).foregroundStyle(T.muted)
+                            Text(m.role == "owner" ? "Made the group" : m.placeholder == true ? "Not on Tabline yet" : m.balanceCents == 0 ? "Settled up" : "Has an open balance").font(T.ui(13)).foregroundStyle(T.muted)
                         }
                         Spacer()
                         if iOwn && m.id != myId {

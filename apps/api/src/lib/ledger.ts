@@ -18,6 +18,7 @@ export async function loadLedgers(groupIds: string[]) {
         id: users.id,
         name: users.name,
         walletAddress: users.walletAddress,
+        placeholder: users.placeholder,
         avatarUrl: users.avatarUrl,
       })
       .from(groupMembers)
@@ -98,6 +99,7 @@ export async function loadLedgers(groupIds: string[]) {
         name: m.name,
         walletAddress: m.walletAddress,
         avatarUrl: m.avatarUrl,
+        placeholder: m.placeholder,
         role: m.role,
         balanceCents: net.get(m.id) ?? 0,
       })),
@@ -111,7 +113,7 @@ export async function loadLedgers(groupIds: string[]) {
 
 export type Ledger = {
   group: { id: string; name: string; symbol: string; createdAt: Date; archivedAt: Date | null };
-  members: { id: string; name: string; walletAddress: string | null; avatarUrl: string | null; role: "owner" | "member"; balanceCents: number }[];
+  members: { id: string; name: string; walletAddress: string | null; avatarUrl: string | null; placeholder: boolean; role: "owner" | "member"; balanceCents: number }[];
   expenses: {
     id: string;
     description: string;

@@ -14,6 +14,8 @@ export const users = pgTable("users", {
   walletAddress: text("wallet_address"),
   /** Small JPEG as a data URL, set from the profile screen. */
   avatarUrl: text("avatar_url"),
+  /** Added to a group before joining Tabline. They take this account over when they sign up with the same email. */
+  placeholder: boolean("placeholder").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

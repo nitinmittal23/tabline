@@ -65,6 +65,20 @@ export const payRequestRoutes = new Hono<{ Variables: AuthVars }>()
     if (!me.walletAddress) throw new HTTPException(400, { message: "Set up your wallet first" });
     return c.json(await openLink(c, { groupId, fromUserId, toUserId: me.id, amountCents: owed, createdBy: me.id }), 201);
   })
+  /** Anyone in the group sends a link for one payment in the plan, A pays B, even if they're neither. */
+  .post("/:groupId/between/:fromUserId/:toUserId", async (c) => {
+    const me = mustUser(c.get("user"));
+    const groupId = c.req.param("groupId");
+    const fromUserId = c.req.param("fromUserId");
+    const toUserId = c.req.param("toUserId");
+    if (!(await isMember(groupId, me.id))) throw new HTTPException(404, { message: "Group not found" });
+    const ledger = (await loadLedgers([groupId])).get(groupId)!;
+    const amount = ledger.plan.find((p) => p.fromUserId === fromUserId && p.toUserId === toUserId)?.amountCents ?? 0;
+    if (amount <= 0) throw new HTTPException(400, { message: "Nothing to pay between them right now" });
+    const to = ledger.members.find((m) => m.id === toUserId);
+    if (!to?.walletAddress) throw new HTTPException(400, { message: `${to?.name.split(" ")[0] ?? "They"} needs to join Tabline before they can be paid` });
+    return c.json(await openLink(c, { groupId, fromUserId, toUserId, amountCents: amount, createdBy: me.id }), 201);
+  })
   /** "Pay from another wallet": I owe someone, and want a link to pay it from MetaMask or any wallet. */
   .post("/:groupId/to/:toUserId", zValidator(PayMyself), async (c) => {
     const me = mustUser(c.get("user"));

@@ -271,15 +271,31 @@ struct GroupView: View {
             }
             Spacer()
             MoneyText(cents: p.amountCents, color: paysMe ? T.green : T.text)
-            if iPay, let other {
+            if iPay, let other, other.walletAddress != nil, other.placeholder != true {
                 RowButton(title: "Pay", primary: true) {
                     router.sheet = .pay(Payee(person: other.person, legs: [.init(groupId: g.group.id, groupName: g.group.name, amountCents: p.amountCents)]))
                 }
             } else if paysMe {
                 RowButton(title: "Request") { request(p, g: g) }
+            } else if let to = g.member(p.toUserId), to.walletAddress != nil, to.placeholder != true {
+                // Someone else's payment: send them a link, or pay it for them.
+                Menu {
+                    Button { requestFor(p, g: g) } label: { Label("Send \(name(p.fromUserId, g, myId)) a link", systemImage: "link") }
+                    Button {
+                        router.sheet = .pay(Payee(person: to.person, legs: [.init(groupId: g.group.id, groupName: g.group.name, amountCents: p.amountCents)],
+                                                  onBehalf: name(p.fromUserId, g, myId)))
+                    } label: { Label("Pay for \(name(p.fromUserId, g, myId))", systemImage: "arrow.right.circle") }
+                } label: {
+                    Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold)).foregroundStyle(T.text2)
+                        .frame(width: 36, height: 36).background(Circle().fill(.white.opacity(0.08)))
+                }
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
+        if !paysMe, let to = g.member(p.toUserId), to.walletAddress == nil || to.placeholder == true {
+            Text("Waiting for \(name(p.toUserId, g, myId)) to join Tabline to be paid")
+                .font(T.ui(12)).foregroundStyle(T.muted).padding(.horizontal, 12).padding(.top, -6).padding(.bottom, 8)
+        }
     }
 
     private func restore() {
@@ -301,6 +317,18 @@ struct GroupView: View {
                 let l: Link = try await session.api.post("/pay-requests/\(g.group.id)/\(p.fromUserId)", Empty())
                 let who = g.member(p.fromUserId)?.name.split(separator: " ").first.map(String.init) ?? "there"
                 shareText = ShareItem(text: "Hey \(who), you owe me \(Money.format(l.amountCents)) for \(g.group.name). Pay from any wallet, no app needed: \(l.url)")
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    /// A link for someone else's payment: they pay the person they owe directly.
+    private func requestFor(_ p: PlanItem, g: GroupDetail) {
+        Task {
+            do {
+                let l: Link = try await session.api.post("/pay-requests/\(g.group.id)/between/\(p.fromUserId)/\(p.toUserId)", Empty())
+                let who = g.member(p.fromUserId)?.name.split(separator: " ").first.map(String.init) ?? "there"
+                let to = g.member(p.toUserId)?.name.split(separator: " ").first.map(String.init) ?? "them"
+                shareText = ShareItem(text: "Hey \(who), you owe \(to) \(Money.format(l.amountCents)) for \(g.group.name). Pay from any wallet, no app needed: \(l.url)")
             } catch { self.error = error.localizedDescription }
         }
     }

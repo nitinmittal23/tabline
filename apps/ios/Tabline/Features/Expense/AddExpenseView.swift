@@ -27,14 +27,33 @@ struct AddExpenseView: View {
     @State private var showSplit = false
     @FocusState private var amountFocused: Bool
 
+    /// Quick add from +: pick people first, and the group is found or made for them.
+    let quick: Bool
+    @State private var picks: [Pick] = []
+    @State private var chosen: Destination?
+    @State private var showWho = false
+    @State private var showDest = false
+    /// A group made by a save that then failed, reused on the next try.
+    @State private var made: (id: String, ids: [String: String])?
+
     init(groupId: String?, editing: Expense?, fromPurchase: CardTxn? = nil) {
         _groupId = State(initialValue: groupId)
         self.editing = editing
         self.fromPurchase = fromPurchase
+        quick = groupId == nil && editing == nil && fromPurchase == nil
     }
 
     private var group: GroupDetail? { groupId.flatMap { session.groups[$0] } }
-    private var members: [Member] { group?.members ?? [] }
+    private var members: [Member] {
+        guard quick else { return group?.members ?? [] }
+        let me = Member(id: myId, name: session.me?.name ?? "You", walletAddress: nil, avatarUrl: session.me?.avatarUrl, role: "member", balanceCents: 0)
+        return [me] + picks.map { Member(id: $0.id, name: $0.name, walletAddress: nil, avatarUrl: $0.avatarUrl, role: "member", balanceCents: 0, placeholder: $0.notOnTabline) }
+    }
+    private func member(_ id: String) -> Member? { members.first { $0.id == id } }
+    private var target: QuickTarget {
+        QuickTarget(myId: myId, myName: session.me?.name ?? "Me", picks: picks, groups: session.home?.groups ?? [])
+    }
+    private var destination: Destination { target.resolve(chosen) }
     private var myId: String { session.me?.id ?? "" }
     private var amount: Int { Money.parse(amountText) ?? 0 }
     private var payer: String { paidBy ?? myId }
@@ -53,15 +72,15 @@ struct AddExpenseView: View {
     }
 
     private var canSave: Bool {
-        amount > 0 && !description.trimmingCharacters(in: .whitespaces).isEmpty && group != nil && (try? preview.get()) != nil
+        amount > 0 && !description.trimmingCharacters(in: .whitespaces).isEmpty && (quick || group != nil) && (try? preview.get()) != nil
     }
 
     var body: some View {
         VStack(spacing: 0) {
             NavHeader(title: editing != nil ? "Edit expense" : fromPurchase != nil ? "Split purchase" : "New expense", back: { dismiss() }) {
-                Button { showGroups = true } label: {
+                Button { if quick { showDest = true } else { showGroups = true } } label: {
                     HStack(spacing: 6) {
-                        Text(group?.group.name ?? "Choose group").lineLimit(1)
+                        Text(quick ? destinationLabel : group?.group.name ?? "Choose group").lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: 200, alignment: .trailing)
                         Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
                     }
                     .font(T.ui(14, .medium)).foregroundStyle(T.text2)
@@ -78,7 +97,7 @@ struct AddExpenseView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     amountCard.rise()
                     categories.rise(0.05)
-                    if group != nil { people.rise(0.1); split.rise(0.15) }
+                    if quick { who.rise(0.1); split.rise(0.15) } else if group != nil { people.rise(0.1); split.rise(0.15) }
                     ErrorLine(message: error).padding(.top, 10)
                 }
                 .padding(.horizontal, 16)
@@ -93,6 +112,19 @@ struct AddExpenseView: View {
         .padding(.top, 16)
         .screen()
         .task { await prepare() }
+        .sheet(isPresented: $showWho, onDismiss: { if amount == 0 { amountFocused = true } }) {
+            WhoPicker(picks: $picks).environment(session).presentationBackground(Color(hex: 0x060607))
+        }
+        .sheet(isPresented: $showDest) {
+            DestinationPicker(target: target, current: destination) { chosen = $0 }
+                .presentationDetents([.medium, .large]).presentationBackground(Color(hex: 0x101011))
+        }
+        .onChange(of: picks) { _, _ in
+            included = Set(members.map(\.id))
+            if let p = paidBy, !included.contains(p) { paidBy = nil }
+            values = [:]
+            made = nil
+        }
         .sheet(isPresented: $showGroups) {
             GroupPicker(selected: $groupId).environment(session).presentationDetents([.medium, .large]).presentationBackground(Color(hex: 0x101011))
         }
@@ -114,6 +146,63 @@ struct AddExpenseView: View {
     }
 
     // MARK: Sections
+
+    private var destinationLabel: String {
+        switch destination {
+        case .group: "Goes to \(target.label(destination))"
+        case .new: picks.isEmpty ? "Just you" : "New: \(target.newName)"
+        }
+    }
+
+    /// Quick add: you plus whoever you pick. Tap someone to take them out.
+    private var who: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionLabel(title: "Who's in it", detail: picks.isEmpty ? "Just you so far" : "Tap a face to remove")
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 14) {
+                    face(id: myId, name: session.me?.name ?? "You", label: "You", url: session.me?.avatarUrl, note: nil, remove: nil)
+                    ForEach(picks) { p in
+                        face(id: p.id, name: p.name, label: first(p.name), url: p.avatarUrl, note: p.notOnTabline ? "Not on Tabline" : nil) {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { picks.removeAll { $0.id == p.id } }
+                        }
+                        .transition(.scale.combined(with: .opacity))
+                    }
+                    Button { showWho = true } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: "plus").font(.system(size: 18, weight: .medium)).foregroundStyle(T.text)
+                                .frame(width: 50, height: 50)
+                                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(.white.opacity(0.08)))
+                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.white.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                            Text("Add").font(T.ui(12)).foregroundStyle(T.text2)
+                        }
+                    }
+                    .buttonStyle(PressStyle())
+                }
+                .padding(.vertical, 2)
+            }
+            .scrollIndicators(.hidden)
+            .card()
+        }
+    }
+
+    private func face(id: String, name: String, label: String, url: String?, note: String?, remove: (() -> Void)?) -> some View {
+        Button { Haptics.tap(); remove?() } label: {
+            VStack(spacing: 4) {
+                Avatar(id: id, name: name, url: url, size: 50, squircle: true)
+                    .overlay(alignment: .topTrailing) {
+                        if remove != nil {
+                            Image(systemName: "xmark").font(.system(size: 8, weight: .heavy)).foregroundStyle(T.ink)
+                                .frame(width: 18, height: 18).background(Circle().fill(T.text)).offset(x: 4, y: -4)
+                        }
+                    }
+                Text(label).font(T.ui(12)).foregroundStyle(T.text2).lineLimit(1)
+                if let note { Text(note).font(T.ui(10)).foregroundStyle(T.muted).lineLimit(1) }
+            }
+            .frame(width: 62)
+        }
+        .buttonStyle(.plain)
+        .disabled(remove == nil)
+    }
 
     private var amountCard: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -206,7 +295,7 @@ struct AddExpenseView: View {
                             }
                         }
                         Button { showPayer = true } label: {
-                            Text(payer == myId ? "You paid the bill" : "\(first(group?.member(payer)?.name ?? "")) paid the bill")
+                            Text(payer == myId ? "You paid the bill" : "\(first(member(payer)?.name ?? "")) paid the bill")
                                 .font(T.ui(14)).foregroundStyle(T.muted).underline(pattern: .dot)
                         }
                     }
@@ -227,7 +316,7 @@ struct AddExpenseView: View {
                             MoneyText(cents: amount - myShare, size: 15, color: T.green)
                         }
                     } else {
-                        StepRow(title: "You owe \(first(group?.member(payer)?.name ?? ""))", detail: Money.format(myShare))
+                        StepRow(title: "You owe \(first(member(payer)?.name ?? ""))", detail: Money.format(myShare))
                     }
                 case .failure(let e):
                     if amount > 0 {
@@ -259,6 +348,15 @@ struct AddExpenseView: View {
     // MARK: Actions
 
     private func prepare() async {
+        if quick {
+            guard !filled else { return }
+            filled = true
+            included = [myId]
+            showWho = true
+            if session.home == nil { await session.refreshHome() }
+            if session.people.isEmpty { await session.loadPeople() }
+            return
+        }
         if groupId == nil {
             if session.home == nil { await session.refreshHome() }
             groupId = session.home?.groups.first?.id
@@ -296,6 +394,7 @@ struct AddExpenseView: View {
     }
 
     private func save() {
+        if quick { saveQuick(); return }
         guard let groupId, case .success = preview else { error = "check"; return }
         busy = true
         error = nil
@@ -332,6 +431,70 @@ struct AddExpenseView: View {
                 } else {
                     router.show(toast: "Saved. Balances updated.")
                 }
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+extension AddExpenseView {
+    /// Finds or makes the group, then adds the expense to it.
+    fileprivate func saveQuick() {
+        guard case .success = preview else { error = "check"; return }
+        busy = true
+        error = nil
+        let dest = destination
+        let name = target.label(dest)
+        Task {
+            defer { busy = false }
+            do {
+                var gid: String
+                var ids: [String: String] = [myId: myId]
+                for p in picks { if let u = p.userId { ids[p.id] = u } }
+                switch dest {
+                case .group(let id):
+                    gid = id
+                case .new:
+                    if let made {
+                        gid = made.id
+                        ids.merge(made.ids) { $1 }
+                    } else {
+                        struct B: Encodable { let name: String; let memberEmails: [String]; let memberUserIds: [String] }
+                        struct R: Decodable {
+                            struct G: Decodable { let id: String }
+                            struct M: Decodable { let email: String; let id: String }
+                            let group: G
+                            let members: [M]
+                        }
+                        let r: R = try await session.api.post("/groups", B(
+                            name: target.newName,
+                            memberEmails: picks.compactMap(\.email),
+                            memberUserIds: picks.filter { $0.email == nil }.compactMap(\.userId)
+                        ))
+                        gid = r.group.id
+                        for p in picks { if let e = p.email, let m = r.members.first(where: { $0.email == e }) { ids[p.id] = m.id } }
+                        made = (gid, ids)
+                    }
+                }
+                let missing = picks.filter { ids[$0.id] == nil }
+                if let m = missing.first { throw APIError(message: "Couldn't add \(m.name) to the group", status: 0) }
+                let body = NewExpense(
+                    description: description.trimmingCharacters(in: .whitespaces),
+                    category: category,
+                    amountCents: amount,
+                    paidBy: ids[payer] ?? myId,
+                    splitMode: mode,
+                    splits: inputs.map { .init(userId: ids[$0.id] ?? $0.id, value: $0.value) }
+                )
+                let _: Empty = try await session.api.post("/groups/\(gid)/expenses", body)
+                made = nil
+                Haptics.success()
+                await session.afterChange(group: gid)
+                dismiss()
+                let groupName = session.groups[gid]?.group.name ?? name
+                router.show(toast: dest == .new ? "\(body.description) added. \(groupName) is ready." : "\(body.description) added to \(groupName).")
+                if router.tab == .you { router.tab = .groups }
+                let stack = router.tab == .home ? router.home : router.groups
+                if stack.last != .group(gid) { router.push(.group(gid)) }
             } catch { self.error = error.localizedDescription }
         }
     }

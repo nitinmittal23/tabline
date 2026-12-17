@@ -55,10 +55,16 @@ export const me = new Hono<{ Variables: AuthVars }>()
         .where(inArray(sql`lower(${schema.users.email})`, emails));
       // The account was made under a Privy app we no longer use: the same verified email now
       // signs in through the new app, so move the account over instead of starting a new one.
-      if (taken && !(await privyUserExists(taken.privyId).catch(() => true))) {
+      // Also: someone added them to a group before they joined (a placeholder). They take it over.
+      if (taken && (taken.placeholder || !(await privyUserExists(taken.privyId).catch(() => true)))) {
         const [user] = await db
           .update(schema.users)
-          .set({ privyId: c.get("privyId"), walletAddress: body.walletAddress ?? null })
+          .set({
+            privyId: c.get("privyId"),
+            walletAddress: body.walletAddress ?? null,
+            placeholder: false,
+            ...(taken.placeholder ? { name: body.name, avatarUrl: body.avatarUrl ?? null } : {}),
+          })
           .where(eq(schema.users.id, taken.id))
           .returning();
         return c.json({ user });

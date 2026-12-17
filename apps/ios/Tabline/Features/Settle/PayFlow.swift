@@ -6,11 +6,14 @@ struct Payee: Identifiable, Hashable {
     struct Leg: Hashable { let groupId: String; let groupName: String; var amountCents: Int }
     let person: Person
     var legs: [Leg]
+    /// Paying someone else's debt: their first name. Afterwards they owe you instead.
+    var onBehalf: String? = nil
     var id: String { person.id }
 
-    init(person: Person, legs: [Leg]) {
+    init(person: Person, legs: [Leg], onBehalf: String? = nil) {
         self.person = person
         self.legs = legs
+        self.onBehalf = onBehalf
     }
 
     /// From Home: legs are worked out from each group's plan when the sheet opens.
@@ -64,6 +67,15 @@ struct PayFlow: View {
 
     // MARK: Review
 
+    private var subtitle: String {
+        if loading { return "Working out what you owe…" }
+        if let o = payee.onBehalf {
+            return editing ? "Part of the \(Money.format(owed)) \(o) owes \(first). \(o) will owe you instead."
+                : "What \(o) owes \(first), \(payee.legs.first?.groupName ?? ""). \(o) will owe you instead."
+        }
+        return editing ? "Part of the \(Money.format(owed)) you owe \(first)" : "Everything you owe \(first)\(payee.legs.count == 1 ? ", \(payee.legs[0].groupName)" : "")"
+    }
+
     private var review: some View {
         VStack(alignment: .leading, spacing: 0) {
             NavHeader(title: "Pay \(first)", back: { dismiss() })
@@ -78,7 +90,7 @@ struct PayFlow: View {
                     } else {
                         BigMoney(cents: amount, size: 56)
                     }
-                    Text(loading ? "Working out what you owe…" : editing ? "Part of the \(Money.format(owed)) you owe \(first)" : "Everything you owe \(first)\(payee.legs.count == 1 ? ", \(payee.legs[0].groupName)" : "")")
+                    Text(subtitle)
                         .font(T.ui(15)).foregroundStyle(T.muted).multilineTextAlignment(.center)
                     Button(editing ? "Pay everything instead" : "Pay part of it") {
                         Haptics.tap()

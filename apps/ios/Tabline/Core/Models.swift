@@ -27,6 +27,7 @@ struct Friend: Codable, Identifiable, Hashable {
     let id: String
     let name: String
     let avatarUrl: String?
+    var placeholder: Bool? = nil
     let netCents: Int
     let groupCount: Int
 }
@@ -55,6 +56,8 @@ struct Member: Codable, Identifiable, Hashable {
     let avatarUrl: String?
     let role: String
     let balanceCents: Int
+    /// Added by email and hasn't joined Tabline yet.
+    var placeholder: Bool? = nil
     var person: Person { Person(id: id, name: name, avatarUrl: avatarUrl) }
 }
 
@@ -139,7 +142,7 @@ struct ActivityItem: Codable, Identifiable, Hashable {
 }
 
 struct SavedPerson: Codable, Hashable, Identifiable {
-    struct OnTabline: Codable, Hashable { let id: String; let name: String; let avatarUrl: String? }
+    struct OnTabline: Codable, Hashable { let id: String; let name: String; let avatarUrl: String?; var placeholder: Bool? = nil }
     let email: String
     let name: String
     let favorite: Bool

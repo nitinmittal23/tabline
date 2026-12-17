@@ -57,6 +57,13 @@
       "when": 1797540812120,
       "tag": "0007_group_archive",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797542044827,
+      "tag": "0008_placeholders",
+      "breakpoints": true
     }
   ]
 }
