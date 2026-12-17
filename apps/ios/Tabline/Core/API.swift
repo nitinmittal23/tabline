@@ -31,6 +31,7 @@ struct API: @unchecked Sendable {
     func send<T: Decodable, B: Encodable>(_ path: String, method: String, body: B?) async throws -> T {
         var req = URLRequest(url: Config.apiURL.appending(path: path))
         req.httpMethod = method
+        req.timeoutInterval = 12
         req.setValue("application/json", forHTTPHeaderField: "content-type")
         req.setValue("Bearer \(try await token())", forHTTPHeaderField: "authorization")
         if let body { req.httpBody = try JSONEncoder().encode(body) }

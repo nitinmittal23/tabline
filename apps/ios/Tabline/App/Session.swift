@@ -5,7 +5,7 @@ import PrivySDK
 /// Who's signed in, their wallet, and the data every tab shares.
 @MainActor @Observable
 final class Session {
-    enum Phase: Equatable { case launching, signedOut, needsProfile, ready }
+    enum Phase: Equatable { case launching, signedOut, needsProfile, ready, offline }
 
     private(set) var phase: Phase = .launching
     private(set) var me: User?
@@ -57,7 +57,7 @@ final class Session {
             phase = .signedOut
         default:
             // Signed in (or signed in offline with a saved session).
-            if phase == .launching || phase == .signedOut { await finishSignIn() }
+            if phase == .launching || phase == .signedOut || phase == .offline { await finishSignIn() }
         }
     }
 
@@ -92,7 +92,8 @@ final class Session {
             }
         } catch {
             lastError = error.localizedDescription
-            if phase == .launching { phase = .needsProfile }
+            // Can't reach the server: say so, instead of asking for a name again or hanging.
+            if phase == .launching || (error as? APIError)?.status == 0 { phase = .offline }
         }
     }
 

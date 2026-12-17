@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { db, schema } from "../db/index.js";
 import { requireAuth, type AuthVars } from "../lib/auth.js";
-import { privyUserOwnsWallet, privyVerifiedEmails } from "../lib/privy.js";
+import { privyUserExists, privyUserOwnsWallet, privyVerifiedEmails } from "../lib/privy.js";
 import { HTTPException } from "hono/http-exception";
 
 const Body = z.object({
@@ -50,9 +50,19 @@ export const me = new Hono<{ Variables: AuthVars }>()
     });
     if (emails.length) {
       const [taken] = await db
-        .select({ email: schema.users.email })
+        .select()
         .from(schema.users)
         .where(inArray(sql`lower(${schema.users.email})`, emails));
+      // The account was made under a Privy app we no longer use: the same verified email now
+      // signs in through the new app, so move the account over instead of starting a new one.
+      if (taken && !(await privyUserExists(taken.privyId).catch(() => true))) {
+        const [user] = await db
+          .update(schema.users)
+          .set({ privyId: c.get("privyId"), walletAddress: body.walletAddress ?? null })
+          .where(eq(schema.users.id, taken.id))
+          .returning();
+        return c.json({ user });
+      }
       if (taken) {
         throw new HTTPException(409, {
           message: `You already have a Tabline account with ${taken.email}. Sign in the way you did before, then link this sign-in method from Account so both open the same account.`,

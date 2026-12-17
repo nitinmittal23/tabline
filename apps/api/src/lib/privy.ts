@@ -21,6 +21,19 @@ async function fetchPrivyUser(privyId: string): Promise<PrivyUser> {
   return (await res.json()) as PrivyUser;
 }
 
+/** False when this id doesn't belong to the current Privy app (for example, after moving to a new app). */
+export async function privyUserExists(privyId: string): Promise<boolean> {
+  const res = await fetch(`https://api.privy.io/v1/users/${encodeURIComponent(privyId)}`, {
+    headers: {
+      authorization: `Basic ${Buffer.from(`${env.PRIVY_APP_ID}:${env.PRIVY_APP_SECRET}`).toString("base64")}`,
+      "privy-app-id": env.PRIVY_APP_ID,
+    },
+  });
+  if (res.status === 404) return false;
+  if (!res.ok) throw new Error(`Privy user lookup failed (${res.status})`);
+  return true;
+}
+
 /**
  * Emails this Privy user has proven they own, from email login, Google or Apple, lowercased.
  * Read from Privy, never from the app, so nobody can claim someone else's address.

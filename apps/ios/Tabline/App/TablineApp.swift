@@ -31,6 +31,8 @@ struct RootView: View {
                     ProfileSetupView().transition(.opacity)
                 case .ready:
                     MainView().transition(.opacity)
+                case .offline:
+                    OfflineView().transition(.opacity)
                 }
             }
             // The screen fades in under the logo as it glides into place.
@@ -43,6 +45,30 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.35), value: session.phase)
+    }
+}
+
+/// 9.1 Offline at launch: says what happened and gives one way forward.
+struct OfflineView: View {
+    @Environment(Session.self) private var session
+    @State private var trying = false
+    var body: some View {
+        VStack(spacing: 14) {
+            Spacer()
+            Image(systemName: "wifi.exclamationmark").font(.system(size: 34)).foregroundStyle(T.text2)
+                .frame(width: 88, height: 88).background(Circle().fill(.white.opacity(0.06)))
+            Text("Can't reach Tabline").font(T.ui(26, .medium))
+            Text("You're signed in, but the app can't reach the server. Check you're on the same Wi-Fi as the Mac running it, then try again. No money has moved.")
+                .font(T.ui(16)).foregroundStyle(T.muted).multilineTextAlignment(.center).padding(.horizontal, 12)
+            Spacer()
+            PrimaryButton(title: "Try again", icon: "arrow.clockwise", loading: trying) {
+                trying = true
+                Task { await session.finishSignIn(); trying = false }
+            }
+            TextLink(title: "Sign out") { Task { await session.signOut() } }
+        }
+        .padding(.horizontal, 20)
+        .screen()
     }
 }
 
