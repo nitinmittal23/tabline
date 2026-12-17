@@ -112,7 +112,7 @@ struct AddExpenseView: View {
         .padding(.top, 16)
         .screen()
         .task { await prepare() }
-        .sheet(isPresented: $showWho, onDismiss: { if amount == 0 { amountFocused = true } }) {
+        .sheet(isPresented: $showWho) {
             WhoPicker(picks: $picks).environment(session).presentationBackground(Color(hex: 0x060607))
         }
         .sheet(isPresented: $showDest) {
@@ -352,7 +352,7 @@ struct AddExpenseView: View {
             guard !filled else { return }
             filled = true
             included = [myId]
-            showWho = true
+            amountFocused = true
             if session.home == nil { await session.refreshHome() }
             if session.people.isEmpty { await session.loadPeople() }
             return
