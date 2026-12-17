@@ -29,8 +29,25 @@ struct YouView: View {
                 .padding(.top, 16)
 
                 VStack(spacing: 0) {
-                    row("Card", icon: "creditcard", value: session.card.map { "•••• \($0.last4)" }, detail: session.card == nil ? "Spend your balance, split in one tap" : nil) {
-                        if session.card == nil { router.sheet = .getCard } else { router.push(.card) }
+                    if Config.cardsEnabled {
+                        row("Card", icon: "creditcard", value: session.card.map { "•••• \($0.last4)" }, detail: session.card == nil ? "Spend your balance, split in one tap" : nil) {
+                            if session.card == nil { router.sheet = .getCard } else { router.push(.card) }
+                        }
+                    } else {
+                        HStack(spacing: 12) {
+                            Image(systemName: "creditcard").font(.system(size: 17)).foregroundStyle(T.text2)
+                                .frame(width: 40, height: 40).background(Circle().fill(.white.opacity(0.08)))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Tabline card").font(T.ui(16))
+                                Text("Spend it, split it in one tap").font(T.ui(13)).foregroundStyle(T.muted).lineLimit(1)
+                            }
+                            Spacer()
+                            Text("Coming soon").font(T.ui(12, .semibold)).foregroundStyle(T.ink)
+                                .padding(.horizontal, 10).frame(height: 24).background(Capsule().fill(T.text))
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .opacity(0.85)
+                        .accessibilityElement(children: .combine)
                     }
                     divider
                     row("Balance", icon: "dollarsign.circle", value: session.balanceCents.map { Money.format($0) }) { router.push(.balance) }
@@ -176,7 +193,7 @@ struct BalanceView: View {
 
     var body: some View {
         let myId = session.me?.id
-        let moves = session.activity.filter { ($0.kind == "payment" && ($0.from?.id == myId || $0.to?.id == myId)) || $0.kind == "transfer" || $0.kind == "card" }
+        let moves = session.activity.filter { ($0.kind == "payment" && ($0.from?.id == myId || $0.to?.id == myId)) || $0.kind == "transfer" || (Config.cardsEnabled && $0.kind == "card") }
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 NavHeader(title: "Balance", back: { router.pop() })

@@ -196,6 +196,7 @@ struct MainView: View {
         }
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: session.freshPurchase)
         .task {
+            guard Config.cardsEnabled else { return }
             await session.loadCard()
             if session.card != nil { session.watchPurchases() }
         }

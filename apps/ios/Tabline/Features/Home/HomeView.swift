@@ -33,7 +33,7 @@ struct HomeView: View {
                             Button("See all") { router.push(.activity) }.font(T.ui(14)).foregroundStyle(T.muted).frame(height: 44)
                         }
                         .padding(.horizontal, 4).padding(.top, 14)
-                        ForEach(Array(session.activity.prefix(3).enumerated()), id: \.element.id) { i, item in ActivityRow(item: item, compact: true).rise(0.25 + Double(i) * 0.05) }
+                        ForEach(Array(session.activity.filter { Config.cardsEnabled || $0.kind != "card" }.prefix(3).enumerated()), id: \.element.id) { i, item in ActivityRow(item: item, compact: true).rise(0.25 + Double(i) * 0.05) }
                     }
                 } else {
                     HomeSkeleton().padding(.top, 14)

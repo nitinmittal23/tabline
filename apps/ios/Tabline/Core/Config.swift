@@ -12,6 +12,9 @@ enum Config {
     static let usdc = isMainnet ? "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913" : "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
     static let explorer = isMainnet ? "https://basescan.org" : "https://sepolia.basescan.org"
     static let urlScheme = "tabline"
+    /// The Tabline card is built but parked for now. Flip this to bring back the card screens,
+    /// purchase alerts, Inbox purchases and card items in activity.
+    static let cardsEnabled = false
 }
 
 /// Reads the USDC balance straight from the chain, so it's always the real number.

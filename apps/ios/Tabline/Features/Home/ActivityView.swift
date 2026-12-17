@@ -7,7 +7,8 @@ struct ActivityView: View {
     @State private var filter = "All"
 
     private var items: [ActivityItem] {
-        session.activity.filter { filter == "All" || (filter == "Bills" ? $0.kind == "expense" : $0.kind == "payment") }
+        session.activity.filter { Config.cardsEnabled || $0.kind != "card" }
+            .filter { filter == "All" || (filter == "Bills" ? $0.kind == "expense" : $0.kind == "payment") }
     }
 
     private var days: [(String, [ActivityItem])] {
