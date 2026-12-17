@@ -190,10 +190,27 @@ export default function GroupSettings() {
                   {m.balanceCents === 0 ? "Settled up" : m.balanceCents > 0 ? `Gets back ${formatUsd(m.balanceCents)}` : `Owes ${formatUsd(-m.balanceCents)}`}
                 </Text>
               </View>
-              {iAmOwner && m.id !== myId && (
-                <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${m.name}`} hitSlop={10} onPress={() => confirmRemove(m)}>
-                  <SymbolView name="minus.circle.fill" size={22} tintColor={colors.danger} />
-                </Pressable>
+              {iAmOwner && m.id !== myId && m.role !== "owner" && (
+                m.balanceCents === 0 ? (
+                  <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${m.name}`} hitSlop={10} onPress={() => confirmRemove(m)}>
+                    <SymbolView name="minus.circle.fill" size={22} tintColor={colors.danger} />
+                  </Pressable>
+                ) : (
+                  // Only settled-up members can be removed, so no balance ever disappears.
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${m.name} can't be removed until they're settled up`}
+                    hitSlop={10}
+                    onPress={() =>
+                      Alert.alert(
+                        `${m.name.split(" ")[0]} isn't settled up`,
+                        `They ${m.balanceCents < 0 ? "still owe" : "are still owed"} ${formatUsd(Math.abs(m.balanceCents))} in this group. They can be removed once their balance is $0.`,
+                      )
+                    }
+                  >
+                    <SymbolView name="lock.fill" size={18} tintColor={colors.textTertiary} />
+                  </Pressable>
+                )
               )}
             </View>
           </View>
