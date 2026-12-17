@@ -6,16 +6,16 @@ import { Avatar } from "@/components/Avatar";
 import { Glass } from "@/components/Glass";
 import { PillButton } from "@/components/PillButton";
 import { ErrorText, Field, Screen } from "@/components/ui";
+import { ApiError } from "@/lib/api";
 import { useSaveMe } from "@/lib/queries";
 import { useWallet } from "@/lib/wallet";
 import { colors, type as t } from "@/theme";
 
 export default function Welcome() {
-  const { user } = usePrivy();
+  const { user, logout } = usePrivy();
   const { next } = useLocalSearchParams<{ next?: string }>();
   const { address } = useWallet();
   const save = useSaveMe();
-  const emailAccount = user?.linked_accounts.find((a) => a.type === "email") as { address?: string } | undefined;
   const [name, setName] = useState("");
 
   return (
@@ -24,13 +24,24 @@ export default function Welcome() {
       footer={
         <View style={{ gap: 12 }}>
           <ErrorText error={save.error} />
+          {save.error instanceof ApiError && save.error.status === 409 && (
+            <PillButton
+              title="Sign out and use my other sign-in"
+              variant="glass"
+              size="md"
+              onPress={async () => {
+                await logout();
+                router.replace("/sign-in");
+              }}
+            />
+          )}
           <PillButton
             title="Let's go"
             disabled={!name.trim()}
             loading={save.isPending}
             onPress={() =>
               save.mutate(
-                { name: name.trim(), email: emailAccount?.address, walletAddress: address },
+                { name: name.trim(), walletAddress: address },
                 { onSuccess: () => router.replace((next as "/") ?? "/") },
               )
             }

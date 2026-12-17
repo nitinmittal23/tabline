@@ -2,7 +2,7 @@ import { useLoginWithEmail, useLoginWithOAuth, usePrivy } from "@privy-io/expo";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { Redirect, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Glass } from "@/components/Glass";
 import { PillButton } from "@/components/PillButton";
 import { TablineMark } from "@/components/TablineMark";
@@ -58,6 +58,18 @@ export default function SignIn() {
               disabled={code.length < 6}
               onPress={() => run(() => email.loginWithCode({ code, email: address.trim() }))}
             />
+          )}
+          {!sent && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Continue with Google"
+              disabled={busy}
+              onPress={() => run(() => oauth.login({ provider: "google" }))}
+              style={({ pressed }) => [styles.google, pressed && { opacity: 0.85 }]}
+            >
+              <Text style={styles.googleG}>G</Text>
+              <Text style={styles.googleText}>Continue with Google</Text>
+            </Pressable>
           )}
           {Platform.OS === "ios" && !sent && (
             <AppleAuthentication.AppleAuthenticationButton
@@ -116,6 +128,19 @@ export default function SignIn() {
 }
 
 const styles = StyleSheet.create({
+  google: {
+    height: 56,
+    borderRadius: 28,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    backgroundColor: "rgba(255,255,255,0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.22)",
+  },
+  googleG: { color: "#fff", fontSize: 20, fontWeight: "800" },
+  googleText: { color: "#fff", fontSize: 19, fontWeight: "600", letterSpacing: -0.2 },
   hero: { alignItems: "center", gap: 12, marginTop: 72 },
   logo: { marginBottom: 8 },
   fine: { color: colors.textTertiary, fontSize: 13, textAlign: "center", marginTop: 14 },

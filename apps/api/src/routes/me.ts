@@ -1,10 +1,10 @@
 import { zValidator } from "../lib/validate.js";
-import { eq } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import { db, schema } from "../db/index.js";
 import { requireAuth, type AuthVars } from "../lib/auth.js";
-import { privyUserOwnsWallet } from "../lib/privy.js";
+import { privyUserOwnsWallet, privyVerifiedEmails } from "../lib/privy.js";
 import { HTTPException } from "hono/http-exception";
 
 const Body = z.object({
@@ -34,7 +34,7 @@ export const me = new Hono<{ Variables: AuthVars }>()
         .update(schema.users)
         .set({
           name: body.name,
-          email: body.email ?? existing.email,
+          email: existing.email,
           walletAddress: body.walletAddress ?? existing.walletAddress,
           avatarUrl: body.avatarUrl === undefined ? existing.avatarUrl : body.avatarUrl,
         })
@@ -42,9 +42,26 @@ export const me = new Hono<{ Variables: AuthVars }>()
         .returning();
       return c.json({ user });
     }
+    // One Tabline account per person: if any email this login has verified already belongs to an
+    // account, don't create a second one (that would mean a second wallet and split balances).
+    const emails = await privyVerifiedEmails(c.get("privyId")).catch((e) => {
+      console.error(e);
+      throw new HTTPException(502, { message: "Couldn't check your sign-in right now. Try again in a moment." });
+    });
+    if (emails.length) {
+      const [taken] = await db
+        .select({ email: schema.users.email })
+        .from(schema.users)
+        .where(inArray(sql`lower(${schema.users.email})`, emails));
+      if (taken) {
+        throw new HTTPException(409, {
+          message: `You already have a Tabline account with ${taken.email}. Sign in the way you did before, then link this sign-in method from Account so both open the same account.`,
+        });
+      }
+    }
     const [user] = await db
       .insert(schema.users)
-      .values({ privyId: c.get("privyId"), name: body.name, email: body.email, walletAddress: body.walletAddress, avatarUrl: body.avatarUrl ?? null })
+      .values({ privyId: c.get("privyId"), name: body.name, email: emails[0] ?? null, walletAddress: body.walletAddress, avatarUrl: body.avatarUrl ?? null })
       .returning();
     return c.json({ user }, 201);
   });

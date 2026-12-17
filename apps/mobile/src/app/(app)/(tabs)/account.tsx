@@ -10,6 +10,7 @@ import { Avatar, AvatarStack } from "@/components/Avatar";
 import { Glass } from "@/components/Glass";
 import { Money } from "@/components/Money";
 import { PillButton } from "@/components/PillButton";
+import { SignInMethods } from "@/components/SignInMethods";
 import { Screen, SectionTitle } from "@/components/ui";
 import { chain } from "@/lib/config";
 import { pickProfilePhoto } from "@/lib/people";
@@ -141,6 +142,12 @@ export default function Account() {
           <PillButton title={saved.length ? "Favorites" : "Add people"} icon={saved.length ? "star.fill" : "plus"} size="md" variant="glass" onPress={() => router.push("/people")} style={{ flex: 1 }} />
         </View>
       </Glass>
+
+      <SectionTitle>Sign-in methods</SectionTitle>
+      <SignInMethods />
+      <Text style={{ color: colors.textTertiary, fontSize: 12, marginTop: 8, paddingHorizontal: 4 }}>
+        Link all the ways you sign in, so email, Google and Apple open this same account and wallet.
+      </Text>
 
       <SectionTitle>Wallet</SectionTitle>
       <Glass contentStyle={{ gap: 16 }}>
