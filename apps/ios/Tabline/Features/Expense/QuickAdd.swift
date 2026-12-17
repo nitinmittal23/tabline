@@ -227,7 +227,7 @@ struct DestinationPicker: View {
                         SectionLabel(title: "Bigger groups with them in it")
                         list(target.bigger)
                     }
-                    SectionLabel(title: "Or")
+                    if !target.exact.isEmpty || !target.bigger.isEmpty { SectionLabel(title: "Or") }
                     row(title: target.picks.isEmpty ? "New group: \(target.newName)" : target.label(.new), detail: "Made when you add this", selected: current == .new) {
                         Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(T.text2)
                             .frame(width: 30, height: 30).background(Circle().fill(.white.opacity(0.1)))
