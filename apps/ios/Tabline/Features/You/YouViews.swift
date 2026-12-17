@@ -50,17 +50,18 @@ struct YouView: View {
                 }
 
                 VStack(spacing: 0) {
-                    row("Help", icon: "questionmark.circle", detail: "Payments, groups and your balance") {
-                        share = ShareItem(text: "Tabline help: write to support and tell us what happened.")
-                    }
-                    divider
                     row("Sign out", icon: "rectangle.portrait.and.arrow.right", chevron: false) { confirmSignOut = true }
                 }
                 .card(padding: 4)
                 .padding(.top, 12)
                 .rise(0.1)
 
-                Text("Tabline \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")").font(T.ui(13)).foregroundStyle(T.muted).frame(maxWidth: .infinity).padding(.top, 24)
+                VStack(spacing: 4) {
+                    Text("Tabline \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")")
+                    Text("Made with ❤️")
+                    Text("Copyright © 2026 Tabline")
+                }
+                .font(T.ui(13)).foregroundStyle(T.muted).frame(maxWidth: .infinity).padding(.top, 24)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 120)
