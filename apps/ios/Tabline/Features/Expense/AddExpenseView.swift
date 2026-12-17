@@ -460,18 +460,23 @@ extension AddExpenseView {
                         gid = made.id
                         ids.merge(made.ids) { $1 }
                     } else {
-                        struct B: Encodable { let name: String; let memberEmails: [String]; let memberUserIds: [String] }
+                        struct B: Encodable { let name: String; let memberEmails: [String]; let memberUserIds: [String]; let memberNames: [String] }
                         struct R: Decodable {
                             struct G: Decodable { let id: String }
                             struct M: Decodable { let email: String; let id: String }
+                            struct N: Decodable { let name: String; let id: String }
                             let group: G
                             let members: [M]
+                            let named: [N]?
                         }
                         let r: R = try await session.api.post("/groups", B(
                             name: target.newName,
                             memberEmails: picks.compactMap(\.email),
-                            memberUserIds: picks.filter { $0.email == nil }.compactMap(\.userId)
+                            memberUserIds: picks.filter { $0.email == nil }.compactMap(\.userId),
+                            memberNames: picks.filter(\.nameOnly).map(\.name)
                         ))
+                        // Name-only people come back in the order they were sent.
+                        for (p, n) in zip(picks.filter(\.nameOnly), r.named ?? []) { ids[p.id] = n.id }
                         gid = r.group.id
                         for p in picks { if let e = p.email, let m = r.members.first(where: { $0.email == e }) { ids[p.id] = m.id } }
                         made = (gid, ids)

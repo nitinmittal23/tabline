@@ -11,7 +11,7 @@ import { mustUser, requireAuth, type AuthVars } from "../lib/auth.js";
 import { chain, verifyUsdcTransfer } from "../lib/chain.js";
 import { isMember, loadLedgers } from "../lib/ledger.js";
 import { zValidator } from "../lib/validate.js";
-import { usersForPeople } from "./contacts.js";
+import { placeholdersByName, usersForPeople } from "./contacts.js";
 import { sendSponsoredUsdc } from "../lib/privy.js";
 
 const { groups, groupMembers, invites, expenses, expenseShares, settlements, users, contacts } = schema;
@@ -25,13 +25,20 @@ const NewGroup = z.object({
   memberEmails: z.array(z.string().trim().toLowerCase().email()).max(100).optional(),
   /** People I already share a group with, by id. */
   memberUserIds: z.array(z.string().uuid()).max(100).optional(),
+  /** People with no email, added by name. */
+  memberNames: z.array(z.string().trim().min(1).max(40)).max(50).optional(),
 });
 
 const GroupPatch = z
   .object({ name: z.string().trim().min(1).max(40).optional(), symbol: z.string().max(60).optional() })
   .refine((b) => b.name !== undefined || b.symbol !== undefined, "Nothing to change");
 
-const AddMembers = z.object({ emails: z.array(z.string().trim().toLowerCase().email()).min(1).max(100) });
+const AddMembers = z
+  .object({
+    emails: z.array(z.string().trim().toLowerCase().email()).max(100).default([]),
+    names: z.array(z.string().trim().min(1).max(40)).max(50).optional(),
+  })
+  .refine((b) => b.emails.length + (b.names?.length ?? 0) > 0, "Add someone");
 
 const NewExpense = z.object({
   description: z.string().trim().min(1).max(80),
@@ -158,7 +165,8 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
         ? [...new Set((await db.select({ u: groupMembers.userId }).from(groupMembers).where(and(inArray(groupMembers.groupId, mine), inArray(groupMembers.userId, askedIds)))).map((r) => r.u))]
         : [];
     }
-    const memberIds = [...new Set([...[...byEmail.values()].map((u) => u.id), ...knownIds])].filter((u) => u !== me.id);
+    const named = await placeholdersByName(body.memberNames ?? []);
+    const memberIds = [...new Set([...[...byEmail.values()].map((u) => u.id), ...knownIds, ...named.map((n) => n.id)])].filter((u) => u !== me.id);
     const group = await db.transaction(async (tx) => {
       const [g] = await tx.insert(groups).values({ name: body.name, symbol: body.symbol, createdBy: me.id }).returning();
       await tx.insert(groupMembers).values([
@@ -168,7 +176,7 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
       return g!;
     });
     return c.json(
-      { group, added: [...byEmail.keys()], needInvite: [], members: [...byEmail].map(([email, u]) => ({ email, id: u.id })) },
+      { group, added: [...byEmail.keys()], needInvite: [], members: [...byEmail].map(([email, u]) => ({ email, id: u.id })), named },
       201,
     );
   })
@@ -210,6 +218,8 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
     const id = c.req.param("id");
     await requireMember(id, me.id);
     const wanted = [...new Set(c.req.valid("json").emails)];
+    const named = await placeholdersByName(c.req.valid("json").names ?? []);
+    if (named.length) await db.insert(groupMembers).values(named.map((n) => ({ groupId: id, userId: n.id })));
     const saved = (
       await db.select({ email: contacts.email }).from(contacts).where(and(eq(contacts.ownerId, me.id), inArray(contacts.email, wanted)))
     ).map((r) => r.email);
@@ -223,7 +233,7 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
         .values([...people.values()].map((u) => ({ groupId: id, userId: u.id })))
         .onConflictDoNothing();
     }
-    return c.json({ added: [...people.keys()], needInvite: wanted.filter((e) => !people.has(e)) });
+    return c.json({ added: [...people.keys(), ...named.map((n) => n.name)], needInvite: wanted.filter((e) => !people.has(e)) });
   })
 
   /** The owner removes someone. Only when that person is settled up, so no debt disappears. */

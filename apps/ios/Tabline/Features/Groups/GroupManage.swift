@@ -42,6 +42,10 @@ struct NewGroupView: View {
                                 face(id: p.user?.id ?? p.email, name: p.name.split(separator: " ").first.map(String.init) ?? p.name, url: p.user?.avatarUrl)
                                     .onTapGesture { picked.remove(p.email) }
                             }
+                            ForEach(picked.filter { $0.hasPrefix("name:") }.sorted(), id: \.self) { key in
+                                face(id: key, name: String(key.dropFirst(5)), url: nil)
+                                    .onTapGesture { picked.remove(key) }
+                            }
                             Button { showPeople = true } label: {
                                 VStack(spacing: 6) {
                                     Image(systemName: "plus").font(.system(size: 18)).frame(width: 48, height: 48)
@@ -83,12 +87,13 @@ struct NewGroupView: View {
         guard !n.isEmpty else { error = "name"; Haptics.warning(); return }
         busy = true
         error = nil
-        struct B: Encodable { let name: String; let symbol: String; let memberEmails: [String] }
+        struct B: Encodable { let name: String; let symbol: String; let memberEmails: [String]; let memberNames: [String] }
         struct R: Decodable { struct G: Decodable { let id: String }; let group: G }
         Task {
             defer { busy = false }
             do {
-                let r: R = try await session.api.post("/groups", B(name: n, symbol: kind, memberEmails: Array(picked)))
+                let r: R = try await session.api.post("/groups", B(name: n, symbol: kind, memberEmails: Array(picked.filter { !$0.hasPrefix("name:") }),
+                                                               memberNames: picked.filter { $0.hasPrefix("name:") }.map { String($0.dropFirst(5)) }))
                 await session.refreshHome()
                 Haptics.success()
                 dismiss()
@@ -134,12 +139,21 @@ struct PeoplePicker: View {
 
     private var queryIsEmail: Bool { query.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression) != nil }
 
+    /// Typed a name that isn't one of your people: add them without an email.
+    private var typedName: String? {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 2, !q.contains("@"), !session.people.contains(where: { $0.name.lowercased() == q.lowercased() }),
+              !selected.contains("name:\(q)") else { return nil }
+        return String(q.prefix(40))
+    }
+    private var namedPicks: [String] { selected.filter { $0.hasPrefix("name:") }.map { String($0.dropFirst(5)) }.sorted() }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             NavHeader(title: "Add people", back: { dismiss() })
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundStyle(T.muted)
-                TextField("", text: $query, prompt: Text("Search or type an email").foregroundStyle(T.muted.opacity(0.7)))
+                TextField("", text: $query, prompt: Text("Search, or type a name or email").foregroundStyle(T.muted.opacity(0.7)))
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.emailAddress)
             }
             .font(T.ui(16))
@@ -152,7 +166,37 @@ struct PeoplePicker: View {
                     if queryIsEmail && !session.people.contains(where: { $0.email == query.lowercased() }) {
                         GlassButton(title: adding ? "Adding…" : "Add \(query.lowercased())", icon: "plus") { addEmail() }.padding(.top, 14)
                     }
-                    if matches.isEmpty && !queryIsEmail {
+                    if let n = typedName {
+                        GlassButton(title: "Add \(n)", icon: "person.badge.plus") {
+                            Haptics.success()
+                            selected.insert("name:\(n)")
+                            query = ""
+                        }
+                        .padding(.top, 14)
+                        Text("No email needed. They show as not on Tabline, and anyone in the group can add their expenses.")
+                            .font(T.ui(13)).foregroundStyle(T.muted).padding(.horizontal, 4).padding(.top, 8)
+                    }
+                    if !namedPicks.isEmpty && query.isEmpty {
+                        SectionLabel(title: "Added by name")
+                        VStack(spacing: 0) {
+                            ForEach(namedPicks, id: \.self) { n in
+                                HStack(spacing: 12) {
+                                    Avatar(id: "name:\(n)", name: n, url: nil, size: 40)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(n).font(T.ui(16))
+                                        Text("Not on Tabline yet").font(T.ui(13)).foregroundStyle(T.muted)
+                                    }
+                                    Spacer()
+                                    Button { selected.remove("name:\(n)") } label: {
+                                        Image(systemName: "checkmark.circle.fill").font(.system(size: 24)).foregroundStyle(T.text)
+                                    }
+                                }
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                            }
+                        }
+                        .card(padding: 4)
+                    }
+                    if matches.isEmpty && !queryIsEmail && typedName == nil && namedPicks.isEmpty {
                         EmptyState(icon: "person.crop.circle.badge.questionmark", title: "No match", text: "Type their email to add someone new.")
                     } else if !matches.isEmpty {
                         SectionLabel(title: "Your people")
@@ -324,13 +368,14 @@ struct MembersSection: View {
 
     private func addPicked() {
         guard !picked.isEmpty else { return }
-        struct B: Encodable { let emails: [String] }
+        struct B: Encodable { let emails: [String]; let names: [String] }
         struct R: Decodable { let added: [String]; let needInvite: [String] }
-        let emails = Array(picked)
+        let emails = Array(picked.filter { !$0.hasPrefix("name:") })
+        let names = picked.filter { $0.hasPrefix("name:") }.map { String($0.dropFirst(5)) }
         picked = []
         Task {
             do {
-                let r: R = try await session.api.post("/groups/\(groupId)/members", B(emails: emails))
+                let r: R = try await session.api.post("/groups/\(groupId)/members", B(emails: emails, names: names))
                 await session.afterChange(group: groupId)
                 if !r.needInvite.isEmpty, let link {
                     share = ShareItem(text: "Join \(session.groups[groupId]?.group.name ?? "my group") on Tabline: \(link)")

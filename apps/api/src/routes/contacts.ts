@@ -1,5 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { randomUUID } from "node:crypto";
 import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { db, schema } from "../db/index.js";
@@ -49,6 +50,19 @@ export async function usersForPeople(people: { email: string; name?: string }[])
     if (u) found.set(email, u);
   }
   return found;
+}
+
+/** People added by name only: a placeholder each, with no email. Someone in the group can add their expenses. */
+export async function placeholdersByName(names: string[]) {
+  const out: { name: string; id: string }[] = [];
+  for (const name of names) {
+    const [u] = await db
+      .insert(users)
+      .values({ privyId: `pending:${randomUUID()}`, name, placeholder: true })
+      .returning({ id: users.id });
+    out.push({ name, id: u!.id });
+  }
+  return out;
 }
 
 export async function usersByEmail(emails: string[]) {

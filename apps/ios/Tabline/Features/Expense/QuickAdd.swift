@@ -9,7 +9,9 @@ struct Pick: Hashable, Identifiable {
     /// Set for saved people, so a new group can add them by email.
     let email: String?
     let notOnTabline: Bool
-    var userId: String? { id.hasPrefix("email:") ? nil : id }
+    var userId: String? { id.hasPrefix("email:") || nameOnly ? nil : id }
+    /// Added by name only, no email.
+    var nameOnly: Bool { id.hasPrefix("name:") }
 }
 
 /// Where a quick-add expense goes: an existing group, or a new one made on save.
@@ -112,6 +114,14 @@ struct WhoPicker: View {
         return everyone.filter { q.isEmpty || $0.name.lowercased().contains(q) || ($0.email?.contains(q) ?? false) }
     }
 
+    /// A name that isn't anyone here yet, to add without an email.
+    private var typedName: String? {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard q.count >= 2, !q.contains("@"), !everyone.contains(where: { $0.name.lowercased() == q.lowercased() }),
+              !picks.contains(where: { $0.name.lowercased() == q.lowercased() }) else { return nil }
+        return String(q.prefix(40))
+    }
+
     private var typedEmail: String? {
         let q = query.lowercased().trimmingCharacters(in: .whitespaces)
         guard q.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression) != nil,
@@ -124,7 +134,7 @@ struct WhoPicker: View {
             NavHeader(title: "Who's in it", back: { dismiss() })
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundStyle(T.muted)
-                TextField("", text: $query, prompt: Text("Search or type an email").foregroundStyle(T.muted.opacity(0.7)))
+                TextField("", text: $query, prompt: Text("Search, or type a name or email").foregroundStyle(T.muted.opacity(0.7)))
                     .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.emailAddress)
             }
             .font(T.ui(16))
@@ -139,8 +149,34 @@ struct WhoPicker: View {
                         Text("They don't need Tabline yet. Anyone in the group can add their expenses.")
                             .font(T.ui(13)).foregroundStyle(T.muted).padding(.horizontal, 4).padding(.top, 8)
                     }
+                    if let n = typedName {
+                        GlassButton(title: "Add \(n)", icon: "person.badge.plus") { addName(n) }.padding(.top, 14)
+                        Text("No email needed. They show as not on Tabline, and anyone in the group can add their expenses.")
+                            .font(T.ui(13)).foregroundStyle(T.muted).padding(.horizontal, 4).padding(.top, 8)
+                    }
                     ErrorLine(message: error).padding(.top, 6)
-                    if matches.isEmpty && typedEmail == nil {
+                    let named = picks.filter(\.nameOnly)
+                    if !named.isEmpty && query.isEmpty {
+                        SectionLabel(title: "Added by name")
+                        VStack(spacing: 0) {
+                            ForEach(named) { p in
+                                HStack(spacing: 12) {
+                                    Avatar(id: p.id, name: p.name, url: nil, size: 40)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(p.name).font(T.ui(16))
+                                        Text("Not on Tabline yet").font(T.ui(13)).foregroundStyle(T.muted)
+                                    }
+                                    Spacer()
+                                    Button { picks.removeAll { $0.id == p.id } } label: {
+                                        Image(systemName: "checkmark.circle.fill").font(.system(size: 24)).foregroundStyle(T.text)
+                                    }
+                                }
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                            }
+                        }
+                        .card(padding: 4)
+                    }
+                    if matches.isEmpty && typedEmail == nil && typedName == nil && named.isEmpty {
                         EmptyState(icon: "person.crop.circle.badge.questionmark",
                                    title: everyone.isEmpty ? "No one yet" : "No match",
                                    text: "Type an email to add someone. Pick no one to keep it just for you.")
@@ -179,6 +215,12 @@ struct WhoPicker: View {
         .padding(.horizontal, 16).padding(.top, 16)
         .screen()
         .task { if session.people.isEmpty { await session.loadPeople() } }
+    }
+
+    private func addName(_ name: String) {
+        Haptics.success()
+        picks.append(Pick(id: "name:\(UUID().uuidString)", name: name, avatarUrl: nil, email: nil, notOnTabline: true))
+        query = ""
     }
 
     private func add(_ email: String) {
