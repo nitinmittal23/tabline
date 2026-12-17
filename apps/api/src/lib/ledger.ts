@@ -2,7 +2,7 @@ import { netBalances, simplifyDebts } from "@tabline/core";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "../db/index.js";
 
-const { users, groups, groupMembers, expenses, expenseShares, settlements } = schema;
+const { users, groups, groupMembers, expenses, expenseShares, settlements, cardTransactions } = schema;
 
 /** Loads members, live expenses and settlements for many groups at once and computes balances. */
 export async function loadLedgers(groupIds: string[]) {
@@ -35,6 +35,13 @@ export async function loadLedgers(groupIds: string[]) {
     db.select().from(settlements).where(inArray(settlements.groupId, groupIds)),
   ]);
 
+  // Expenses that came from someone's card purchase: removing one unlinks it rather than deleting it.
+  const fromCard = new Set(
+    (await db.select({ expenseId: cardTransactions.expenseId }).from(cardTransactions).where(inArray(cardTransactions.groupId, groupIds)))
+      .map((r) => r.expenseId)
+      .filter((id): id is string => !!id),
+  );
+
   const sharesByExpense = new Map<string, { userId: string; cents: number; inputValue: number | null }[]>();
   for (const s of shareRows) {
     const list = sharesByExpense.get(s.expenseId) ?? [];
@@ -59,6 +66,7 @@ export async function loadLedgers(groupIds: string[]) {
         splitMode: e.splitMode,
         spentAt: e.spentAt,
         createdBy: e.createdBy,
+        fromCard: fromCard.has(e.id),
         createdAt: e.createdAt,
         updatedBy: e.updatedBy,
         updatedAt: e.updatedAt,
@@ -113,6 +121,7 @@ export type Ledger = {
     splitMode: "equal" | "exact" | "percent" | "shares" | "adjust";
     spentAt: Date;
     createdBy: string;
+    fromCard: boolean;
     createdAt: Date;
     updatedBy: string | null;
     updatedAt: Date | null;

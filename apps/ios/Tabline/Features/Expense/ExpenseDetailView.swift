@@ -11,6 +11,8 @@ struct ExpenseDetailView: View {
     @State private var error: String?
     @State private var share: ShareItem?
 
+    private var isCard: Bool { session.groups[groupId]?.expenses.first { $0.id == expenseId }?.fromCard == true }
+
     var body: some View {
         let g = session.groups[groupId]
         let e = g?.expenses.first { $0.id == expenseId }
@@ -20,7 +22,7 @@ struct ExpenseDetailView: View {
                     if let e, let g {
                         HStack(spacing: 8) {
                             CircleButton(icon: "square.and.arrow.up", label: "Share") { share = ShareItem(text: summary(e, g)) }
-                            CircleButton(icon: "trash", label: "Delete expense") { confirmDelete = true }
+                            CircleButton(icon: e.fromCard == true ? "minus.circle" : "trash", label: e.fromCard == true ? "Remove expense from the group" : "Delete expense") { confirmDelete = true }
                         }
                     }
                 }
@@ -38,10 +40,12 @@ struct ExpenseDetailView: View {
         .screen()
         .task { _ = try? await session.loadGroup(groupId) }
         .sheet(item: $share) { ShareSheet(text: $0.text).presentationDetents([.medium]) }
-        .confirmationDialog("Delete this expense?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete for everyone", role: .destructive) { delete() }
+        .confirmationDialog(isCard ? "Remove it from the group?" : "Delete this expense?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button(isCard ? "Remove expense from the group" : "Delete forever", role: .destructive) { delete() }
         } message: {
-            Text("Balances go back to how they were before it. Everyone in the group sees it's gone.")
+            Text(isCard
+                 ? "It comes off the group and balances go back to before it. The card purchase stays in your card history, ready to add to another group."
+                 : "It's gone for good, for everyone. Balances go back to how they were before it.")
         }
     }
 
@@ -56,6 +60,7 @@ struct ExpenseDetailView: View {
             }
             BigMoney(cents: e.amountCents, size: 52)
             HStack(spacing: 8) {
+                if e.fromCard == true { Chip(text: "Card purchase") }
                 Chip(text: g.group.name)
                 Chip(text: "\(e.spentAt.relativeDay.capitalized), \(e.spentAt.formatted(date: .omitted, time: .shortened))")
             }
@@ -100,7 +105,7 @@ struct ExpenseDetailView: View {
         ErrorLine(message: error).padding(.top, 8)
         GlassButton(title: "Edit expense", icon: "pencil") { router.sheet = .addExpense(groupId: groupId, editing: e) }.padding(.top, 16)
         Button { confirmDelete = true } label: {
-            Text(deleting ? "Deleting…" : "Delete expense").font(T.ui(15)).foregroundStyle(T.red).frame(maxWidth: .infinity, minHeight: 44)
+            Text(deleting ? (e.fromCard == true ? "Removing…" : "Deleting…") : (e.fromCard == true ? "Remove expense from the group" : "Delete expense")).font(T.ui(15)).foregroundStyle(T.red).frame(maxWidth: .infinity, minHeight: 44)
         }
     }
 
@@ -136,6 +141,7 @@ struct ExpenseDetailView: View {
     }
 
     private func delete() {
+        let wasCard = isCard
         deleting = true
         Task {
             defer { deleting = false }
@@ -145,7 +151,7 @@ struct ExpenseDetailView: View {
                 await session.afterChange(group: groupId)
                 await session.loadPurchases(announce: false)
                 router.pop()
-                router.show(toast: "Expense deleted. Balances are back to before it.")
+                router.show(toast: wasCard ? "Removed from the group. The purchase is back in your card history." : "Expense deleted. Balances are back to before it.")
             } catch { self.error = error.localizedDescription }
         }
     }

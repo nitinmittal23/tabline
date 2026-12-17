@@ -494,12 +494,12 @@ struct PurchaseDetailView: View {
                     } else if let g = t.groupId, let e = t.expenseId {
                         GlassButton(title: "Open the expense", icon: "arrow.right") { router.push(.expense(group: g, expense: e)) }.padding(.top, 16)
                         Button { confirmRemove = true } label: {
-                            Text(removing ? "Removing…" : "Remove from group").font(T.ui(15)).foregroundStyle(T.red).frame(maxWidth: .infinity, minHeight: 44)
+                            Text(removing ? "Removing…" : "Remove expense from the group").font(T.ui(15)).foregroundStyle(T.red).frame(maxWidth: .infinity, minHeight: 44)
                         }
                         .confirmationDialog("Remove it from the group?", isPresented: $confirmRemove, titleVisibility: .visible) {
-                            Button("Remove from group", role: .destructive) { removeFromGroup(group: g, expense: e) }
+                            Button("Remove expense from the group", role: .destructive) { removeFromGroup(group: g, expense: e) }
                         } message: {
-                            Text("The expense is deleted for everyone and balances go back to before it. The purchase stays here, ready to split again.")
+                            Text("It comes off the group and balances go back to before it. The purchase stays here, ready to add to another group.")
                         }
                     } else {
                         PrimaryButton(title: "Add to a group") { router.sheet = .splitPurchase(t) }.padding(.top, 16)

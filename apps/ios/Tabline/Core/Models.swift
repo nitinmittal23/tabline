@@ -72,6 +72,8 @@ struct Expense: Codable, Identifiable, Hashable {
     let splitMode: SplitMode
     let spentAt: Date
     let createdBy: String
+    /// Made from a card purchase: removing it unlinks the purchase instead of deleting anything.
+    var fromCard: Bool? = nil
     let createdAt: Date
     let updatedBy: String?
     let updatedAt: Date?
