@@ -348,20 +348,19 @@ struct GroupSettingsView: View {
         let me = g?.member(myId)
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                NavHeader(title: "Group settings", back: { router.pop() })
+                NavHeader(title: "Group settings", back: { router.pop() }) {
+                    // Lights up only when something has changed.
+                    Button(saving ? "Saving…" : saved ? "Saved" : "Save") { rename() }
+                        .font(T.ui(15, .semibold))
+                        .foregroundStyle(nameChanged ? T.ink : T.muted)
+                        .padding(.horizontal, 16).frame(height: 36)
+                        .background(Capsule().fill(nameChanged ? T.text : .white.opacity(0.08)))
+                        .disabled(!nameChanged || saving)
+                        .animation(.easeInOut(duration: 0.2), value: nameChanged)
+                }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Name").font(T.ui(14)).foregroundStyle(T.muted)
-                    HStack(spacing: 10) {
-                        TextField("", text: $name).font(T.ui(20)).submitLabel(.done).onSubmit(rename).focused($nameFocused)
-                        if nameChanged {
-                            RowButton(title: saving ? "Saving…" : "Save", primary: true) { rename() }
-                                .transition(.scale.combined(with: .opacity))
-                        } else if saved {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(T.green).transition(.scale.combined(with: .opacity))
-                        }
-                    }
-                    .animation(.spring(response: 0.3, dampingFraction: 0.8), value: nameChanged)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.8), value: saved)
+                    TextField("", text: $name).font(T.ui(20)).submitLabel(.done).onSubmit(rename).focused($nameFocused)
                 }
                 .card()
                 .padding(.top, 8)

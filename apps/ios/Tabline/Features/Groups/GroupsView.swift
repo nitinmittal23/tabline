@@ -86,7 +86,7 @@ struct GroupView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 NavHeader(title: g?.group.name ?? "", back: { router.pop() }) {
-                    CircleButton(icon: "ellipsis", label: "Group settings") { router.push(.groupSettings(groupId)) }
+                    CircleButton(icon: "gearshape", label: "Group settings") { router.push(.groupSettings(groupId)) }
                 }
                 if let g {
                     content(g, myId: myId)
