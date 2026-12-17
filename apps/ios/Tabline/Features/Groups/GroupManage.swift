@@ -56,13 +56,6 @@ struct NewGroupView: View {
                     .scrollIndicators(.hidden)
                     .card(padding: 12)
 
-                    HStack {
-                        Text("Currency").font(T.ui(16))
-                        Spacer()
-                        Text("USD").font(T.num(15)).foregroundStyle(T.muted)
-                    }
-                    .card()
-                    .padding(.top, 12)
                 }
             }
             .scrollIndicators(.hidden)
@@ -399,12 +392,6 @@ struct GroupSettingsView: View {
                 .padding(.top, 8)
 
                 MembersSection(groupId: groupId)
-
-                SectionLabel(title: "Group")
-                VStack(spacing: 0) {
-                    row("Currency", value: "USD", chevron: false) {}
-                }
-                .card(padding: 4)
 
                 ErrorLine(message: error).padding(.top, 10)
 
