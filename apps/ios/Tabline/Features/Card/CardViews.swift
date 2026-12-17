@@ -292,7 +292,7 @@ struct CardView: View {
             do {
                 let _: Empty = try await session.api.post("/cards/transactions/simulate", Empty())
                 await session.loadPurchases()
-                await session.refreshBalance()
+                await session.refreshHome()
             } catch { self.error = error.localizedDescription }
         }
     }
@@ -333,6 +333,10 @@ struct PurchaseRow: View {
     let txn: CardTxn
 
     var body: some View {
+        Button { router.push(.purchase(txn.id)) } label: { row }.buttonStyle(PressStyle())
+    }
+
+    private var row: some View {
         HStack(spacing: 12) {
             Image(systemName: CategoryIcon.symbol(txn.category)).font(.system(size: 15, weight: .medium)).foregroundStyle(T.text2)
                 .frame(width: 36, height: 36).background(Circle().fill(.white.opacity(0.08)))
@@ -348,6 +352,7 @@ struct PurchaseRow: View {
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 9)
+        .contentShape(Rectangle())
     }
 
     private var subtitle: String {
@@ -412,6 +417,7 @@ struct InboxView: View {
         Task {
             let _: Empty? = try? await session.api.post("/cards/transactions/\(t.id)/dismiss", Empty())
             await session.loadPurchases(announce: false)
+            await session.refreshHome()
         }
     }
 }
@@ -441,5 +447,80 @@ struct PurchaseBanner: View {
         .padding(.horizontal, 12)
         .gesture(DragGesture().onEnded { if $0.translation.height < -10 { close() } })
         .foregroundStyle(T.text)
+    }
+}
+
+/// One card purchase: what, where, when, and where it went. Can still go into a group later.
+struct PurchaseDetailView: View {
+    @Environment(Session.self) private var session
+    @Environment(Router.self) private var router
+    let purchaseId: String
+
+    var body: some View {
+        let t = session.purchases.first { $0.id == purchaseId }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                NavHeader(title: "Card purchase", back: { router.pop() })
+                if let t {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 10) {
+                            Image(systemName: CategoryIcon.symbol(t.category)).font(.system(size: 15)).foregroundStyle(T.text2)
+                                .frame(width: 36, height: 36).background(Circle().fill(.white.opacity(0.08)))
+                            Text(t.merchant).font(T.ui(16)).foregroundStyle(T.text2)
+                        }
+                        BigMoney(cents: t.amountCents, size: 52)
+                        HStack(spacing: 8) {
+                            Chip(text: t.status == "declined" ? "Declined" : "Paid by card")
+                            Chip(text: "\(t.createdAt.relativeDay.capitalized), \(t.createdAt.formatted(date: .omitted, time: .shortened))")
+                        }
+                    }
+                    .card()
+                    .padding(.top, 8)
+                    .rise()
+
+                    VStack(spacing: 0) {
+                        line("Card", "•••• \(session.card?.last4 ?? "")")
+                        line("Category", CategoryIcon.label(t.category))
+                        line("Where it went", t.groupId != nil ? (session.home?.groups.first { $0.id == t.groupId }?.name ?? "A group") : t.dismissedAt != nil ? "Just you" : "Not split yet")
+                    }
+                    .card(padding: 4)
+                    .padding(.top, 12)
+                    .rise(0.05)
+
+                    if t.status == "declined" {
+                        Text("Declined because the card was frozen. No money left your balance.").font(T.ui(14)).foregroundStyle(T.muted).padding(.top, 14)
+                    } else if let g = t.groupId, let e = t.expenseId {
+                        GlassButton(title: "Open the expense", icon: "arrow.right") { router.push(.expense(group: g, expense: e)) }.padding(.top, 16)
+                    } else {
+                        PrimaryButton(title: "Add to a group") { router.sheet = .splitPurchase(t) }.padding(.top, 16)
+                        if t.dismissedAt == nil {
+                            TextLink(title: "Just me") { dismissPurchase(t) }.frame(maxWidth: .infinity)
+                        } else {
+                            Text("You marked this as just for you. You can still add it to a group.").font(T.ui(13)).foregroundStyle(T.muted)
+                                .frame(maxWidth: .infinity).padding(.top, 8)
+                        }
+                    }
+                } else {
+                    HomeSkeleton().padding(.top, 14)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 120)
+        }
+        .screen()
+        .task { if t == nil { await session.loadPurchases(announce: false) } }
+    }
+
+    private func line(_ k: String, _ v: String) -> some View {
+        HStack { Text(k).font(T.ui(15)).foregroundStyle(T.muted); Spacer(); Text(v).font(T.ui(15)) }
+            .padding(.horizontal, 12).frame(minHeight: 46)
+    }
+
+    private func dismissPurchase(_ t: CardTxn) {
+        Task {
+            let _: Empty? = try? await session.api.post("/cards/transactions/\(t.id)/dismiss", Empty())
+            await session.loadPurchases(announce: false)
+            await session.refreshHome()
+        }
     }
 }

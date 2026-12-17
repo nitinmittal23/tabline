@@ -36,9 +36,9 @@ extension Session {
             totals: Totals(owedToMeCents: 5387, iOweCents: 4775, netCents: 612)
         )
         activity = [
-            ActivityItem(kind: "expense", id: "e1", at: now, group: .init(id: "goa", name: "Goa trip"), description: "Dinner at Thalassa", category: "food", amountCents: 12865, paidBy: .init(id: "me", name: me.name), myShareCents: 4289, myEffectCents: 8576, from: nil, to: nil, status: nil),
-            ActivityItem(kind: "payment", id: "p1", at: now.addingTimeInterval(-86400), group: .init(id: "goa", name: "Goa trip"), description: nil, category: nil, amountCents: 2573, paidBy: nil, myShareCents: nil, myEffectCents: nil, from: .init(id: "meera", name: "Meera"), to: .init(id: "me", name: me.name), status: "confirmed"),
-            ActivityItem(kind: "expense", id: "e2", at: now.addingTimeInterval(-3 * 86400), group: .init(id: "ski", name: "Ski weekend"), description: "Lift passes", category: "fun", amountCents: 9550, paidBy: .init(id: "leo", name: "Leo Park"), myShareCents: 4775, myEffectCents: -4775, from: nil, to: nil, status: nil),
+            ActivityItem(kind: "expense", id: "e1", at: now, group: .init(id: "goa", name: "Goa trip"), description: "Dinner at Thalassa", category: "food", amountCents: 12865, paidBy: .init(id: "me", name: me.name), myShareCents: 4289, myEffectCents: 8576, from: nil, to: nil, status: nil, expenseId: nil, dismissed: nil),
+            ActivityItem(kind: "payment", id: "p1", at: now.addingTimeInterval(-86400), group: .init(id: "goa", name: "Goa trip"), description: nil, category: nil, amountCents: 2573, paidBy: nil, myShareCents: nil, myEffectCents: nil, from: .init(id: "meera", name: "Meera"), to: .init(id: "me", name: me.name), status: "confirmed", expenseId: nil, dismissed: nil),
+            ActivityItem(kind: "expense", id: "e2", at: now.addingTimeInterval(-3 * 86400), group: .init(id: "ski", name: "Ski weekend"), description: "Lift passes", category: "fun", amountCents: 9550, paidBy: .init(id: "leo", name: "Leo Park"), myShareCents: 4775, myEffectCents: -4775, from: nil, to: nil, status: nil, expenseId: nil, dismissed: nil),
         ]
         balanceCents = 11240
         card = Card(id: "card", provider: "demo", last4: "4289", expMonth: 12, expYear: 2029, status: "active")

@@ -4,14 +4,14 @@ import { db, schema } from "../db/index.js";
 import { mustUser, requireAuth, type AuthVars } from "../lib/auth.js";
 import { loadLedgers } from "../lib/ledger.js";
 
-const { groupMembers } = schema;
+const { groupMembers, cardTransactions, groups } = schema;
 
 /** Recent expenses and payments across every group I'm in, newest first. */
 export const activityRoutes = new Hono<{ Variables: AuthVars }>().use(requireAuth).get("/", async (c) => {
   const me = mustUser(c.get("user"));
   const mine = await db.select({ groupId: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, me.id));
   const ledgers = await loadLedgers(mine.map((m) => m.groupId));
-  const items = [];
+  const items: ({ at: Date } & Record<string, unknown>)[] = [];
   for (const l of ledgers.values()) {
     const name = new Map(l.members.map((m) => [m.id, m.name]));
     const group = { id: l.group.id, name: l.group.name, symbol: l.group.symbol };
@@ -44,6 +44,26 @@ export const activityRoutes = new Hono<{ Variables: AuthVars }>().use(requireAut
         status: s.status,
       });
     }
+  }
+  // My card purchases count as activity too, split or not.
+  const card = await db
+    .select({ t: cardTransactions, groupName: groups.name })
+    .from(cardTransactions)
+    .leftJoin(groups, eq(groups.id, cardTransactions.groupId))
+    .where(eq(cardTransactions.userId, me.id));
+  for (const { t, groupName } of card) {
+    items.push({
+      kind: "card" as const,
+      id: t.id,
+      at: t.createdAt,
+      group: t.groupId ? { id: t.groupId, name: groupName ?? "a group", symbol: "" } : null,
+      description: t.merchant,
+      category: t.category,
+      amountCents: t.amountCents,
+      status: t.status,
+      expenseId: t.expenseId,
+      dismissed: !!t.dismissedAt,
+    });
   }
   items.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
   return c.json({ items: items.slice(0, 200) });

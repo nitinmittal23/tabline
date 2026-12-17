@@ -179,7 +179,10 @@ final class Session {
         let new = r.transactions.filter { !seenPurchases.contains($0.id) }
         seenPurchases.formUnion(r.transactions.map(\.id))
         purchases = r.transactions
-        if announce, let latest = new.first { freshPurchase = latest }
+        if announce, let latest = new.first {
+            freshPurchase = latest
+            await refreshHome()
+        }
     }
 
     /// While the app is open, check for new card purchases every few seconds.

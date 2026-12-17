@@ -51,15 +51,19 @@ struct ActivityRow: View {
     var body: some View {
         let myId = session.me?.id
         Button {
-            if item.kind == "expense" { router.push(.expense(group: item.group.id, expense: item.id)) } else { router.push(.group(item.group.id)) }
+            switch item.kind {
+            case "expense": if let g = item.group { router.push(.expense(group: g.id, expense: item.id)) }
+            case "card": router.push(.purchase(item.id))
+            default: if let g = item.group { router.push(.group(g.id)) }
+            }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: item.kind == "expense" ? CategoryIcon.symbol(item.category ?? "") : "arrow.left.arrow.right")
-                    .font(.system(size: 15, weight: .medium)).foregroundStyle(T.text2)
-                    .frame(width: 36, height: 36).background(Circle().fill(.white.opacity(0.08)))
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .medium)).foregroundStyle(item.kind == "card" ? T.ink : T.text2)
+                    .frame(width: 36, height: 36).background(Circle().fill(item.kind == "card" ? T.text : .white.opacity(0.08)))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title(myId)).font(T.ui(15)).foregroundStyle(T.text).lineLimit(1)
-                    Text(subtitle(myId)).font(T.ui(13)).foregroundStyle(T.muted).lineLimit(1)
+                    Text(subtitle(myId)).font(T.ui(13)).foregroundStyle(item.kind == "card" && item.status == "declined" ? T.red : T.muted).lineLimit(1)
                 }
                 Spacer()
                 amount(myId)
@@ -71,6 +75,14 @@ struct ActivityRow: View {
         .buttonStyle(PressStyle())
     }
 
+    private var icon: String {
+        switch item.kind {
+        case "expense": CategoryIcon.symbol(item.category ?? "")
+        case "card": "creditcard.fill"
+        default: "arrow.left.arrow.right"
+        }
+    }
+
     private func who(_ w: ActivityItem.Who?, _ myId: String?) -> String {
         guard let w else { return "Someone" }
         return w.id == myId ? "You" : (w.name.split(separator: " ").first.map(String.init) ?? w.name)
@@ -78,21 +90,30 @@ struct ActivityRow: View {
 
     private func title(_ myId: String?) -> String {
         if item.kind == "expense" { return item.description ?? "Expense" }
+        if item.kind == "card" { return item.description ?? "Card purchase" }
         let to = item.to?.id == myId ? "you" : who(item.to, myId)
         return "\(who(item.from, myId)) paid \(to)"
     }
 
     private func subtitle(_ myId: String?) -> String {
         let when = compact ? ", \(item.at.relativeDay)" : ""
+        let groupName = item.group?.name ?? ""
+        if item.kind == "card" {
+            if item.status == "declined" { return "Card, declined" }
+            if item.group != nil { return "Card, split in \(groupName)\(when)" }
+            return (item.dismissed ?? false) ? "Card, just you\(when)" : "Card, not split yet\(when)"
+        }
         if item.kind == "expense" {
             let paid = item.paidBy?.id == myId ? "You paid" : "\(who(item.paidBy, myId)) paid"
-            return "\(paid), \(item.group.name)\(when)"
+            return "\(paid), \(groupName)\(when)"
         }
-        return item.status == "pending" ? "\(item.group.name), confirming" : "\(item.group.name)\(when)"
+        return item.status == "pending" ? "\(groupName), confirming" : "\(groupName)\(when)"
     }
 
     @ViewBuilder private func amount(_ myId: String?) -> some View {
-        if item.kind == "payment" {
+        if item.kind == "card" {
+            MoneyText(cents: item.amountCents, size: 15, color: item.status == "declined" ? T.muted : T.text2)
+        } else if item.kind == "payment" {
             let toMe = item.to?.id == myId
             MoneyText(cents: item.amountCents, size: 15, color: toMe ? T.green : T.text2, sign: toMe)
         } else {

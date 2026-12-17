@@ -127,7 +127,7 @@ export const cardRoutes = new Hono<{ Variables: AuthVars }>()
     if (!e) throw new HTTPException(404, { message: "Expense not found" });
     const [txn] = await db
       .update(cardTransactions)
-      .set({ expenseId: body.expenseId, groupId: body.groupId })
+      .set({ expenseId: body.expenseId, groupId: body.groupId, dismissedAt: null })
       .where(and(eq(cardTransactions.id, c.req.param("id")), eq(cardTransactions.userId, me.id), isNull(cardTransactions.expenseId)))
       .returning();
     if (!txn) throw new HTTPException(404, { message: "Purchase not found or already split" });

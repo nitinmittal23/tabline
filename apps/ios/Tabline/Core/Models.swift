@@ -118,7 +118,8 @@ struct ActivityItem: Codable, Identifiable, Hashable {
     let kind: String
     let id: String
     let at: Date
-    let group: GroupRef
+    /// Missing for a card purchase that hasn't gone into a group.
+    let group: GroupRef?
     let description: String?
     let category: String?
     let amountCents: Int
@@ -128,6 +129,8 @@ struct ActivityItem: Codable, Identifiable, Hashable {
     let from: Who?
     let to: Who?
     let status: String?
+    let expenseId: String?
+    let dismissed: Bool?
 }
 
 struct SavedPerson: Codable, Hashable, Identifiable {

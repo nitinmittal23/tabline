@@ -97,6 +97,7 @@ enum Route: Hashable {
     case receipt(group: String, settlement: String)
     case card
     case inbox
+    case purchase(String)
 }
 
 /// What the floating sheets show.
@@ -231,6 +232,7 @@ extension View {
             case .receipt(let g, let s): PaymentReceiptView(groupId: g, settlementId: s)
             case .card: CardView()
             case .inbox: InboxView()
+            case .purchase(let id): PurchaseDetailView(purchaseId: id)
             }
         }
     }
