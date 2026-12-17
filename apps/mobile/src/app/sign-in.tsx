@@ -4,6 +4,7 @@ import { Redirect, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Glass } from "@/components/Glass";
+import { CodeBoxes } from "@/components/CodeBoxes";
 import { GoogleLogo } from "@/components/GoogleLogo";
 import { PillButton } from "@/components/PillButton";
 import { TablineMark } from "@/components/TablineMark";
@@ -108,17 +109,18 @@ export default function SignIn() {
             textContentType="emailAddress"
           />
         ) : (
-          <View style={{ gap: 10 }}>
-            <Text style={{ color: colors.textSecondary }}>We sent a 6-digit code to {address.trim()}.</Text>
-            <Field
-              label="Code"
-              placeholder="123456"
+          <View style={{ gap: 18, alignItems: "stretch" }}>
+            <View style={{ alignItems: "center", gap: 4 }}>
+              <Text style={{ color: colors.textSecondary, textAlign: "center" }}>Enter the 6-digit code we sent to</Text>
+              <Text style={{ color: colors.text, fontWeight: "600", textAlign: "center" }} numberOfLines={1}>
+                {address.trim()}
+              </Text>
+            </View>
+            <CodeBoxes
               value={code}
-              onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))}
-              keyboardType="number-pad"
-              textContentType="oneTimeCode"
+              onChange={setCode}
               autoFocus
-              style={{ letterSpacing: 8, fontVariant: ["tabular-nums"], fontSize: 22 }}
+              onComplete={(c) => !busy && run(() => email.loginWithCode({ code: c, email: address.trim() }))}
             />
           </View>
         )}
