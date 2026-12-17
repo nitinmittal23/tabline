@@ -455,6 +455,8 @@ struct PurchaseDetailView: View {
     @Environment(Session.self) private var session
     @Environment(Router.self) private var router
     let purchaseId: String
+    @State private var confirmRemove = false
+    @State private var removing = false
 
     var body: some View {
         let t = session.purchases.first { $0.id == purchaseId }
@@ -491,6 +493,14 @@ struct PurchaseDetailView: View {
                         Text("Declined because the card was frozen. No money left your balance.").font(T.ui(14)).foregroundStyle(T.muted).padding(.top, 14)
                     } else if let g = t.groupId, let e = t.expenseId {
                         GlassButton(title: "Open the expense", icon: "arrow.right") { router.push(.expense(group: g, expense: e)) }.padding(.top, 16)
+                        Button { confirmRemove = true } label: {
+                            Text(removing ? "Removing…" : "Remove from group").font(T.ui(15)).foregroundStyle(T.red).frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .confirmationDialog("Remove it from the group?", isPresented: $confirmRemove, titleVisibility: .visible) {
+                            Button("Remove from group", role: .destructive) { removeFromGroup(group: g, expense: e) }
+                        } message: {
+                            Text("The expense is deleted for everyone and balances go back to before it. The purchase stays here, ready to split again.")
+                        }
                     } else {
                         PrimaryButton(title: "Add to a group") { router.sheet = .splitPurchase(t) }.padding(.top, 16)
                         if t.dismissedAt == nil {
@@ -509,6 +519,18 @@ struct PurchaseDetailView: View {
         }
         .screen()
         .task { if t == nil { await session.loadPurchases(announce: false) } }
+    }
+
+    private func removeFromGroup(group: String, expense: String) {
+        removing = true
+        Task {
+            defer { removing = false }
+            try? await session.api.delete("/groups/\(group)/expenses/\(expense)")
+            await session.loadPurchases(announce: false)
+            await session.afterChange(group: group)
+            Haptics.success()
+            router.show(toast: "Removed from the group")
+        }
     }
 
     private func line(_ k: String, _ v: String) -> some View {

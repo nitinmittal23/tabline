@@ -18,7 +18,10 @@ struct ExpenseDetailView: View {
             VStack(alignment: .leading, spacing: 0) {
                 NavHeader(title: "Expense", back: { router.pop() }) {
                     if let e, let g {
-                        CircleButton(icon: "square.and.arrow.up", label: "Share") { share = ShareItem(text: summary(e, g)) }
+                        HStack(spacing: 8) {
+                            CircleButton(icon: "square.and.arrow.up", label: "Share") { share = ShareItem(text: summary(e, g)) }
+                            CircleButton(icon: "trash", label: "Delete expense") { confirmDelete = true }
+                        }
                     }
                 }
                 if let e, let g {
@@ -140,8 +143,9 @@ struct ExpenseDetailView: View {
                 try await session.api.delete("/groups/\(groupId)/expenses/\(expenseId)")
                 Haptics.success()
                 await session.afterChange(group: groupId)
+                await session.loadPurchases(announce: false)
                 router.pop()
-                router.show(toast: "Expense deleted")
+                router.show(toast: "Expense deleted. Balances are back to before it.")
             } catch { self.error = error.localizedDescription }
         }
     }

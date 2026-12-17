@@ -319,6 +319,8 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
       .where(and(eq(expenses.id, c.req.param("expenseId")), eq(expenses.groupId, id)))
       .returning({ id: expenses.id });
     if (!row) throw new HTTPException(404, { message: "Expense not found" });
+    // A card purchase that became this expense goes back to waiting to be split.
+    await db.update(schema.cardTransactions).set({ expenseId: null, groupId: null }).where(eq(schema.cardTransactions.expenseId, row.id));
     return c.json({ ok: true });
   })
 
