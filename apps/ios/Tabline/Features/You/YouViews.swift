@@ -33,23 +33,8 @@ struct YouView: View {
                         row("Card", icon: "creditcard", value: session.card.map { "•••• \($0.last4)" }, detail: session.card == nil ? "Spend your balance, split in one tap" : nil) {
                             if session.card == nil { router.sheet = .getCard } else { router.push(.card) }
                         }
-                    } else {
-                        HStack(spacing: 12) {
-                            Image(systemName: "creditcard").font(.system(size: 17)).foregroundStyle(T.text2)
-                                .frame(width: 40, height: 40).background(Circle().fill(.white.opacity(0.08)))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Tabline card").font(T.ui(16))
-                                Text("Spend it, split it in one tap").font(T.ui(13)).foregroundStyle(T.muted).lineLimit(1)
-                            }
-                            Spacer()
-                            Text("Coming soon").font(T.ui(12, .semibold)).foregroundStyle(T.ink)
-                                .padding(.horizontal, 10).frame(height: 24).background(Capsule().fill(T.text))
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .opacity(0.85)
-                        .accessibilityElement(children: .combine)
+                        divider
                     }
-                    divider
                     row("Balance", icon: "dollarsign.circle", value: session.balanceCents.map { Money.format($0) }) { router.push(.balance) }
                     divider
                     row("Invite friends", icon: "person.badge.plus", detail: "Split with people already on Tabline") {
@@ -59,6 +44,10 @@ struct YouView: View {
                 .card(padding: 4)
                 .padding(.top, 20)
                 .rise(0.05)
+
+                if !Config.cardsEnabled {
+                    CardTeaser(name: session.me?.name ?? "").padding(.top, 12).rise(0.08)
+                }
 
                 VStack(spacing: 0) {
                     row("Help", icon: "questionmark.circle", detail: "Payments, groups and your balance") {
@@ -349,5 +338,60 @@ enum QR {
         guard let out = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 10, y: 10)),
               let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
         return UIImage(cgImage: cg)
+    }
+}
+
+/// "Coming soon" teaser for the Tabline card: its own card, set apart from the settings rows.
+struct CardTeaser: View {
+    let name: String
+    var body: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Coming soon").font(T.ui(12, .semibold)).foregroundStyle(T.ink)
+                    .padding(.horizontal, 10).frame(height: 24).background(Capsule().fill(T.green))
+                Text("Tabline card").font(T.ui(20, .medium))
+                Text("Spend your balance anywhere Visa works, then split it in one tap.")
+                    .font(T.ui(13)).foregroundStyle(T.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            MiniCard()
+                .rotationEffect(.degrees(-10))
+                .rotation3DEffect(.degrees(16), axis: (x: 0, y: 1, z: 0))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: T.radius, style: .continuous)
+                .fill(LinearGradient(colors: [Color(hex: 0x0E2A20), Color(hex: 0x0B1512), Color(hex: 0x09090A)], startPoint: .topLeading, endPoint: .bottomTrailing))
+        }
+        .overlay(RoundedRectangle(cornerRadius: T.radius, style: .continuous).strokeBorder(T.green.opacity(0.28)))
+        .clipShape(RoundedRectangle(cornerRadius: T.radius, style: .continuous))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A small, simplified Tabline card for teasers.
+struct MiniCard: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            LogoMark(size: 22)
+            Spacer()
+            RoundedRectangle(cornerRadius: 3).fill(LinearGradient(colors: [Color(hex: 0xD9D9DE), Color(hex: 0x9C9CA3)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                .frame(width: 20, height: 15)
+            Spacer()
+            HStack(alignment: .bottom) {
+                Text("•••• 4289").font(T.num(9, .medium))
+                Spacer()
+                Text("VISA").font(.system(size: 13, weight: .black)).italic()
+            }
+        }
+        .padding(11)
+        .frame(width: 136, height: 86)
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(LinearGradient(colors: [Color(hex: 0x2A2A2E), Color(hex: 0x18181A), Color(hex: 0x111113)], startPoint: .topLeading, endPoint: .bottomTrailing)))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.16)))
+        .shadow(color: .black.opacity(0.5), radius: 14, y: 8)
+        .foregroundStyle(T.text)
     }
 }
