@@ -80,13 +80,15 @@ struct AddExpenseView: View {
             NavHeader(title: editing != nil ? "Edit expense" : fromPurchase != nil ? "Split purchase" : "New expense", back: { dismiss() }) {
                 Button { if quick { showDest = true } else { showGroups = true } } label: {
                     HStack(spacing: 6) {
-                        Text(quick ? destinationLabel : group?.group.name ?? "Choose group").lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: 200, alignment: .trailing)
+                        Text(quick ? destinationLabel : group?.group.name ?? "Choose group").lineLimit(1)
                         Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
                     }
                     .font(T.ui(14, .medium)).foregroundStyle(T.text2)
                     .padding(.horizontal, 12).frame(height: 32)
                     .background(Capsule().fill(.white.opacity(0.1)))
                     .frame(height: 44)
+                    // Hug the text; only long names get cut off.
+                    .frame(maxWidth: 210, alignment: .trailing)
                 }
                 .buttonStyle(PressStyle())
                 .disabled(editing != nil)

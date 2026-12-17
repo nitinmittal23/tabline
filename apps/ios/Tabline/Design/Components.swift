@@ -165,6 +165,8 @@ struct NavHeader<Trailing: View>: View {
             trailing()
         }
         .frame(height: 48)
+        // Breathing room between every screen's header and what's under it.
+        .padding(.bottom, 14)
     }
 }
 
