@@ -31,6 +31,7 @@ export default function GroupScreen() {
   const names = useMemo(() => new Map(data?.members.map((m) => [m.id, m.id === myId ? "You" : m.name.split(" ")[0]!]) ?? []), [data, myId]);
   const myBalance = data?.members.find((m) => m.id === myId)?.balanceCents ?? 0;
   const myPayments = data?.plan.filter((p) => p.fromUserId === myId) ?? [];
+  const iAmOwner = data?.members.find((m) => m.id === myId)?.role === "owner";
 
   if (!data) {
     return (
@@ -99,13 +100,23 @@ export default function GroupScreen() {
                   title="Settle up"
                   icon="arrow.up.right"
                   style={{ marginTop: 16 }}
-                  onPress={() => router.push({ pathname: "/groups/[id]/settle", params: { id, to: myPayments[0]!.toUserId } })}
+                  onPress={() => router.push({ pathname: "/groups/[id]/settle", params: { id } })}
                 />
               )}
             </>
           )}
         </Glass>
 
+        {iAmOwner && data.plan.length > 0 && (
+          <PillButton
+            title="Settle the group"
+            icon="person.3.fill"
+            variant="glass"
+            size="md"
+            style={{ marginTop: 12 }}
+            onPress={() => router.push({ pathname: "/groups/[id]/settle-group", params: { id } })}
+          />
+        )}
         {data.plan.length > 0 && (
           <>
             <SectionTitle right={<Text style={{ color: colors.textTertiary, fontSize: 12 }}>{data.plan.length === 1 ? "1 payment" : `${data.plan.length} payments`}</Text>}>

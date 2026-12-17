@@ -47,6 +47,7 @@ export default function AppLayout() {
       <Stack.Screen name="groups/new" options={{ presentation: "modal" }} />
       <Stack.Screen name="groups/[id]/add-expense" options={{ presentation: "modal" }} />
       <Stack.Screen name="groups/[id]/settle" options={{ presentation: "fullScreenModal", animation: "fade" }} />
+      <Stack.Screen name="groups/[id]/settle-group" options={{ presentation: "modal" }} />
     </Stack>
   );
 }
