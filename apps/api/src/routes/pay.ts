@@ -12,6 +12,8 @@ import { env } from "../env.js";
 import { mustUser, requireAuth, type AuthVars } from "../lib/auth.js";
 import { chain, USDC_ADDRESS, verifyUsdcTransfer } from "../lib/chain.js";
 import { isMember, loadLedgers } from "../lib/ledger.js";
+import { zValidator } from "../lib/validate.js";
+import { z } from "zod";
 import { checkoutPage } from "./pay-page.js";
 
 const { payRequests, settlements, users, groups } = schema;
@@ -26,9 +28,32 @@ export function publicBaseUrl(c: Context) {
   return (env.PUBLIC_URL ?? new URL(c.req.url).origin).replace(/\/$/, "");
 }
 
-/** Opens a new pay link for "who owes me" in a group, cancelling any older open link for the same pair. */
+/** Creates a link for one debt, cancelling any older open link for the same pair so only one is ever live. */
+async function openLink(c: Context, args: { groupId: string; fromUserId: string; toUserId: string; amountCents: number; createdBy: string }) {
+  const token = randomBytes(16).toString("base64url");
+  const expiresAt = new Date(Date.now() + LINK_TTL_MS);
+  await db.transaction(async (tx) => {
+    await tx
+      .update(payRequests)
+      .set({ status: "cancelled" })
+      .where(
+        and(
+          eq(payRequests.groupId, args.groupId),
+          eq(payRequests.fromUserId, args.fromUserId),
+          eq(payRequests.toUserId, args.toUserId),
+          eq(payRequests.status, "open"),
+        ),
+      );
+    await tx.insert(payRequests).values({ token, ...args, expiresAt });
+  });
+  return { token, url: `${publicBaseUrl(c)}/pay/${token}`, amountCents: args.amountCents, expiresAt };
+}
+
+const PayMyself = z.object({ amountCents: z.number().int().positive().max(100_000_000).optional() });
+
 export const payRequestRoutes = new Hono<{ Variables: AuthVars }>()
   .use(requireAuth)
+  /** "Request": I'm owed, and send someone a link for what they owe me. */
   .post("/:groupId/:fromUserId", async (c) => {
     const me = mustUser(c.get("user"));
     const groupId = c.req.param("groupId");
@@ -38,20 +63,25 @@ export const payRequestRoutes = new Hono<{ Variables: AuthVars }>()
     const owed = ledger.plan.find((p) => p.fromUserId === fromUserId && p.toUserId === me.id)?.amountCents ?? 0;
     if (owed <= 0) throw new HTTPException(400, { message: "They don't owe you anything in this group" });
     if (!me.walletAddress) throw new HTTPException(400, { message: "Set up your wallet first" });
-
-    const token = randomBytes(16).toString("base64url");
-    const expiresAt = new Date(Date.now() + LINK_TTL_MS);
-    await db.transaction(async (tx) => {
-      // Only one live link per debt, so a forgotten older link can never be paid as well.
-      await tx
-        .update(payRequests)
-        .set({ status: "cancelled" })
-        .where(
-          and(eq(payRequests.groupId, groupId), eq(payRequests.fromUserId, fromUserId), eq(payRequests.toUserId, me.id), eq(payRequests.status, "open")),
-        );
-      await tx.insert(payRequests).values({ token, groupId, fromUserId, toUserId: me.id, amountCents: owed, createdBy: me.id, expiresAt });
-    });
-    return c.json({ token, url: `${publicBaseUrl(c)}/pay/${token}`, amountCents: owed, expiresAt }, 201);
+    return c.json(await openLink(c, { groupId, fromUserId, toUserId: me.id, amountCents: owed, createdBy: me.id }), 201);
+  })
+  /** "Pay from another wallet": I owe someone, and want a link to pay it from MetaMask or any wallet. */
+  .post("/:groupId/to/:toUserId", zValidator(PayMyself), async (c) => {
+    const me = mustUser(c.get("user"));
+    const groupId = c.req.param("groupId");
+    const toUserId = c.req.param("toUserId");
+    if (!(await isMember(groupId, me.id)) || !(await isMember(groupId, toUserId))) throw new HTTPException(404, { message: "Group not found" });
+    const ledger = (await loadLedgers([groupId])).get(groupId)!;
+    const mine = ledger.members.find((m) => m.id === me.id)?.balanceCents ?? 0;
+    const theirs = ledger.members.find((m) => m.id === toUserId);
+    if (!theirs?.walletAddress) throw new HTTPException(400, { message: "They don't have a wallet yet" });
+    const planned = ledger.plan.find((p) => p.fromUserId === me.id && p.toUserId === toUserId)?.amountCents ?? 0;
+    const amountCents = c.req.valid("json").amountCents ?? planned;
+    // A link can only clear real debt: I must owe at least this much and they must be owed at least this much.
+    if (amountCents <= 0 || -mine < amountCents || theirs.balanceCents < amountCents) {
+      throw new HTTPException(400, { message: "A pay link can only cover money you owe and they're owed. Pay other amounts in the app." });
+    }
+    return c.json(await openLink(c, { groupId, fromUserId: me.id, toUserId, amountCents, createdBy: me.id }), 201);
   });
 
 async function loadRequest(token: string) {

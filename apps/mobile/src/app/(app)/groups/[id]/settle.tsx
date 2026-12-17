@@ -5,7 +5,8 @@ import { router, useLocalSearchParams } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import * as WebBrowser from "expo-web-browser";
 import { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import type { Address } from "viem";
 import { Avatar } from "@/components/Avatar";
 import { Glass } from "@/components/Glass";
@@ -16,7 +17,7 @@ import { SlideToPay } from "@/components/SlideToPay";
 import { Divider, ErrorText, IconButton, Screen, SectionTitle } from "@/components/ui";
 import type { GroupDetail } from "@/lib/api";
 import { config, explorerTx } from "@/lib/config";
-import { useGroup, useMe, useRecordSettlement, useVerifySettlement } from "@/lib/queries";
+import { useGroup, useMe, usePayFromAnotherWallet, useRecordSettlement, useVerifySettlement } from "@/lib/queries";
 import { useSendUsdc, useUsdcBalance, useWallet } from "@/lib/wallet";
 import { colors, type as t } from "@/theme";
 
@@ -123,6 +124,33 @@ export default function Settle() {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
+  // Pay this one debt from MetaMask, Coinbase Wallet or any wallet through a one-time x402 link.
+  const external = usePayFromAnotherWallet(id);
+  const payExternally = () => {
+    const p = payments[0];
+    if (!p) return;
+    external.mutate(
+      { toUserId: p.to.id, amountCents: p.amountCents },
+      {
+        onSuccess: ({ url }) => {
+          const bare = url.replace(/^https?:\/\//, "");
+          const options = [
+            { text: "Open in MetaMask", onPress: () => Linking.openURL(`https://metamask.app.link/dapp/${bare}`) },
+            { text: "Open in Coinbase Wallet", onPress: () => Linking.openURL(`https://go.cb-w.com/dapp?cb_url=${encodeURIComponent(url)}`) },
+            { text: "Copy link", onPress: () => Clipboard.setStringAsync(url) },
+            { text: "Cancel", style: "cancel" as const },
+          ];
+          Alert.alert(
+            `Pay ${first(p.to.name)} ${formatUsd(p.amountCents)} from another wallet`,
+            "Opens a one-time checkout in your wallet. It works once and expires in 1 hour. Your balance updates as soon as it's paid.",
+            options,
+          );
+        },
+        onError: (e) => setError(e),
+      },
+    );
+  };
+
   if (sent) return <Progress sent={sent} error={error} />;
 
   const canPay = payments.length > 0 && !missingWallet && shortBy === 0 && !!address;
@@ -134,11 +162,23 @@ export default function Settle() {
         <View style={{ gap: 12 }}>
           <ErrorText error={error} />
           {payments.length > 0 ? (
-            <SlideToPay
-              label={payments.length > 1 ? `Slide to pay ${payments.length} people · ${formatUsd(total)}` : `Slide to pay ${formatUsd(total)}`}
-              disabled={!canPay}
-              onComplete={pay}
-            />
+            <>
+              <SlideToPay
+                label={payments.length > 1 ? `Slide to pay ${payments.length} people · ${formatUsd(total)}` : `Slide to pay ${formatUsd(total)}`}
+                disabled={!canPay}
+                onComplete={pay}
+              />
+              {payments.length === 1 && (
+                <PillButton
+                  title="Pay from another wallet"
+                  icon="wallet.pass"
+                  variant="plain"
+                  size="md"
+                  loading={external.isPending}
+                  onPress={payExternally}
+                />
+              )}
+            </>
           ) : (
             <PillButton title="Close" variant="glass" onPress={() => router.back()} />
           )}

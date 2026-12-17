@@ -189,3 +189,15 @@ export function useCreatePayLink(groupId: string) {
       api<{ url: string; amountCents: number; expiresAt: string }>(`/pay-requests/${groupId}/${fromUserId}`, { method: "POST" }),
   });
 }
+
+/** A one-time pay link for a debt I owe, so I can pay it from MetaMask or any other wallet. */
+export function usePayFromAnotherWallet(groupId: string) {
+  const api = useApi();
+  return useMutation({
+    mutationFn: (v: { toUserId: string; amountCents?: number }) =>
+      api<{ url: string; amountCents: number; expiresAt: string }>(`/pay-requests/${groupId}/to/${v.toUserId}`, {
+        method: "POST",
+        body: { amountCents: v.amountCents },
+      }),
+  });
+}
