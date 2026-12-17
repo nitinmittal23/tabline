@@ -220,7 +220,7 @@ struct EmailView: View {
             Text("We send a 6-digit code. There is no password to remember.").font(T.ui(16)).foregroundStyle(T.muted).padding(.top, 10)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Email").font(T.ui(14)).foregroundStyle(T.muted)
-                TextField("", text: $email, prompt: Text("you@example.com").foregroundStyle(T.muted.opacity(0.6)))
+                TextField("", text: $email, prompt: Text(verbatim: "you@example.com").foregroundStyle(T.muted.opacity(0.45)))
                     .font(T.ui(20)).textInputAutocapitalization(.never).autocorrectionDisabled()
                     .keyboardType(.emailAddress).textContentType(.emailAddress).focused($focused)
                     .submitLabel(.send).onSubmit(send)
