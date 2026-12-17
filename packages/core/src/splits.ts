@@ -1,11 +1,12 @@
 import { assertCents, formatUsd, type Cents } from "./money";
 
-export type SplitMode = "equal" | "exact" | "percent" | "shares";
+export type SplitMode = "equal" | "exact" | "percent" | "shares" | "adjust";
 
 export interface SplitInput {
   userId: string;
   /**
    * equal: ignored · exact: cents · percent: basis points (100% = 10_000) · shares: weight (integer ≥ 0)
+   * adjust: signed cents added to (or taken from) an otherwise equal share, like "+$5 for the extra drink"
    */
   value?: number;
 }
@@ -41,6 +42,19 @@ export function computeShares(total: Cents, mode: SplitMode, inputs: SplitInput[
       const sum = weights.reduce((a, w) => a + w.weight, 0);
       if (sum !== 10_000) throw new SplitError(`Percentages add up to ${sum / 100}%, not 100%`);
       return byWeights(total, weights).filter((_, idx) => weights[idx]!.weight > 0);
+    }
+    case "adjust": {
+      const adj = inputs.map((i) => {
+        const v = i.value ?? 0;
+        if (!Number.isSafeInteger(v)) throw new SplitError("Each adjustment must be a whole number of cents");
+        return v;
+      });
+      const rest = total - adj.reduce((a, v) => a + v, 0);
+      if (rest < 0) throw new SplitError(`Adjustments add up to more than ${formatUsd(total)}`);
+      const base = byWeights(rest, inputs.map((i) => ({ userId: i.userId, weight: 1 })));
+      const shares = base.map((b, idx) => ({ userId: b.userId, cents: b.cents + adj[idx]! }));
+      if (shares.some((s) => s.cents < 0)) throw new SplitError("An adjustment would make someone's share negative");
+      return shares.filter((s) => s.cents > 0);
     }
     case "exact": {
       const shares = inputs.map((i) => ({ userId: i.userId, cents: intValue(i.value, "amount") }));

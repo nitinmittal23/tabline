@@ -21,7 +21,7 @@ export type GroupSummary = {
   lastActivityAt: string;
 };
 
-export type SplitMode = "equal" | "exact" | "percent" | "shares";
+export type SplitMode = "equal" | "exact" | "percent" | "shares" | "adjust";
 
 export type GroupDetail = {
   group: { id: string; name: string; symbol: string; createdAt: string };

@@ -140,7 +140,7 @@ export default function GroupScreen() {
             <Empty
               symbol="receipt"
               title="No expenses yet"
-              body={data.members.length < 2 ? "Add people to the group, then add the first expense." : "Add the first expense to start the tab."}
+              body={data.members.length < 2 ? "Log your own spending here, or add people to split with them." : "Add the first expense to start the tab."}
               action={data.members.length < 2 ? <PillButton title="Add members" icon="person.badge.plus" variant="glass" size="md" onPress={openSettings} /> : undefined}
             />
           </Glass>
@@ -164,7 +164,6 @@ export default function GroupScreen() {
         <PillButton
           title="Add expense"
           icon="plus"
-          disabled={data.members.length < 2}
           onPress={() => router.push({ pathname: "/groups/[id]/add-expense", params: { id } })}
         />
       </View>

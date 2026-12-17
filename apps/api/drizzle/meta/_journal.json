@@ -15,6 +15,13 @@
       "when": 1797498666120,
       "tag": "0001_contacts_and_avatars",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797504095277,
+      "tag": "0002_split_adjust",
+      "breakpoints": true
     }
   ]
 }

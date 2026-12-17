@@ -107,7 +107,7 @@ export type Ledger = {
     category: string;
     amountCents: number;
     paidBy: string;
-    splitMode: "equal" | "exact" | "percent" | "shares";
+    splitMode: "equal" | "exact" | "percent" | "shares" | "adjust";
     spentAt: Date;
     createdBy: string;
     shares: { userId: string; cents: number; inputValue: number | null }[];

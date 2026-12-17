@@ -48,7 +48,9 @@ export default function GroupSettings() {
   const data = q.data;
   const memberIds = useMemo(() => new Set(data?.members.map((m) => m.id)), [data]);
   const candidates = (people.data?.contacts ?? []).filter((p) => !p.user || !memberIds.has(p.user.id));
-  const iAmOwner = data?.members.find((m) => m.id === myId)?.role === "owner";
+  const mine = data?.members.find((m) => m.id === myId);
+  const iAmOwner = mine?.role === "owner";
+  const settled = (mine?.balanceCents ?? 0) === 0;
 
   if (!data) {
     return (
@@ -257,7 +259,15 @@ export default function GroupSettings() {
       </Glass>
 
       <View style={{ marginTop: 28, gap: 10 }}>
-        <PillButton title="Leave group" variant="plain" size="md" loading={leave.isPending} onPress={confirmLeave} />
+        <PillButton
+          title={settled ? "Leave group" : "Settle up to leave"}
+          icon={settled ? undefined : "lock.fill"}
+          variant="plain"
+          size="md"
+          disabled={!settled}
+          loading={leave.isPending}
+          onPress={confirmLeave}
+        />
         {iAmOwner && (
           <Pressable accessibilityRole="button" onPress={confirmDelete} style={({ pressed }) => [styles.danger, pressed && { opacity: 0.7 }]}>
             {destroy.isPending ? <ActivityIndicator color={colors.danger} /> : <Text style={{ color: colors.danger, fontWeight: "600", fontSize: 15 }}>Delete group</Text>}

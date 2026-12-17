@@ -35,8 +35,9 @@ const NewExpense = z.object({
   category: z.string().max(30).default("general"),
   amountCents: z.number().int().positive().max(100_000_000),
   paidBy: z.string().uuid(),
-  splitMode: z.enum(["equal", "exact", "percent", "shares"]),
-  splits: z.array(z.object({ userId: z.string().uuid(), value: z.number().int().nonnegative().optional() })).min(1),
+  splitMode: z.enum(["equal", "exact", "percent", "shares", "adjust"]),
+  // Adjustments can be negative; computeShares checks every mode's values.
+  splits: z.array(z.object({ userId: z.string().uuid(), value: z.number().int().optional() })).min(1),
   spentAt: z.coerce.date().optional(),
 });
 

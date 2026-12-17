@@ -125,3 +125,45 @@ describe("balances", () => {
     for (const v of settled.values()) expect(v).toBe(0);
   });
 });
+
+describe("adjustment split", () => {
+  it("splits the rest equally, then applies each adjustment", () => {
+    // $30 dinner, Ana had a $6 extra drink: the other $24 splits three ways.
+    const s = computeShares(3000, "adjust", [{ userId: "a", value: 600 }, { userId: "b" }, { userId: "c" }]);
+    expect(s).toEqual([
+      { userId: "a", cents: 1400 },
+      { userId: "b", cents: 800 },
+      { userId: "c", cents: 800 },
+    ]);
+  });
+  it("accepts negative adjustments and still sums to the total", () => {
+    const s = computeShares(1000, "adjust", [{ userId: "a", value: -200 }, { userId: "b" }]);
+    expect(sum(s)).toBe(1000);
+    expect(s[0]!.cents).toBe(400);
+  });
+  it("rejects adjustments larger than the total", () => {
+    expect(() => computeShares(1000, "adjust", [{ userId: "a", value: 1200 }, { userId: "b" }])).toThrow(SplitError);
+  });
+});
+
+describe("simplification across a chain", () => {
+  it("I owe X 10 and X owes Y 20: X and I each pay Y 10", () => {
+    // Expense 1: X paid $10 for me. Expense 2: Y paid $20 for X.
+    const net = netBalances(
+      ["me", "x", "y"],
+      [
+        { paidBy: "x", amountCents: 1000, shares: [{ userId: "me", cents: 1000 }] },
+        { paidBy: "y", amountCents: 2000, shares: [{ userId: "x", cents: 2000 }] },
+      ],
+      [],
+    );
+    const plan = simplifyDebts(net);
+    expect(plan).toHaveLength(2);
+    expect(plan).toEqual(
+      expect.arrayContaining([
+        { fromUserId: "me", toUserId: "y", amountCents: 1000 },
+        { fromUserId: "x", toUserId: "y", amountCents: 1000 },
+      ]),
+    );
+  });
+});

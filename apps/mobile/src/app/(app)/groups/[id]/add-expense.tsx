@@ -15,11 +15,27 @@ import { useAddExpense, useGroup, useMe } from "@/lib/queries";
 import { colors, radius } from "@/theme";
 
 const modes: { value: SplitMode; label: string }[] = [
-  { value: "equal", label: "Equally" },
-  { value: "exact", label: "Exact" },
+  { value: "equal", label: "Equal" },
+  { value: "exact", label: "$" },
   { value: "percent", label: "%" },
   { value: "shares", label: "Shares" },
+  { value: "adjust", label: "+/−" },
 ];
+
+const modeHints: Record<SplitMode, string> = {
+  equal: "Everyone ticked pays the same.",
+  exact: "Type exactly how much each person owes.",
+  percent: "Give each person a percentage. They need to add up to 100%.",
+  shares: "Split by shares, like 2 for a couple and 1 for everyone else.",
+  adjust: "Split equally, then add or take off a bit per person (say +$6 for an extra drink).",
+};
+
+/** "-4.50" → -450, "+2" → 200, "" → 0. Null when it isn't a valid amount. */
+function parseSigned(raw: string): number | null {
+  const neg = raw.trim().startsWith("-");
+  const cents = parseAmount(raw.replace(/^[+-]/, "") || "0");
+  return cents === null ? null : neg ? -cents : cents;
+}
 
 export default function AddExpense() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -47,6 +63,7 @@ export default function AddExpense() {
       const raw = values[m.id] ?? "";
       if (mode === "exact") return { userId: m.id, value: parseAmount(raw || "0") ?? -1 };
       if (mode === "percent") return { userId: m.id, value: Math.round(Number(raw || "0") * 100) };
+      if (mode === "adjust") return { userId: m.id, value: parseSigned(raw) ?? Number.NaN };
       return { userId: m.id, value: raw === "" ? 1 : Number(raw) };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -108,7 +125,7 @@ export default function AddExpense() {
       </View>
 
       <Glass>
-        <Field label="What was it for?" placeholder="Dinner at Thalassa" value={description} onChangeText={setDescription} maxLength={80} />
+        <Field label="What was it for?" placeholder="Dinner, groceries, taxi" value={description} onChangeText={setDescription} maxLength={80} />
       </Glass>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingVertical: 14 }}>
@@ -155,6 +172,7 @@ export default function AddExpense() {
         Split
       </SectionTitle>
       <Segmented options={modes} value={mode} onChange={setMode} />
+      <Text style={{ color: colors.textTertiary, fontSize: 13, marginTop: 10, lineHeight: 18 }}>{modeHints[mode]}</Text>
 
       <Glass padded={false} style={{ marginTop: 14 }}>
         {members.map((m, i) => {
@@ -189,15 +207,17 @@ export default function AddExpense() {
                   />
                 ) : (
                   <View style={styles.smallInputWrap}>
-                    {mode === "exact" && <Text style={styles.affix}>$</Text>}
+                    {(mode === "exact" || mode === "adjust") && <Text style={styles.affix}>$</Text>}
                     <TextInput
                       value={values[m.id] ?? ""}
-                      onChangeText={(v) => setValues((s) => ({ ...s, [m.id]: v.replace(/[^0-9.]/g, "") }))}
-                      placeholder="0"
+                      onChangeText={(v) =>
+                        setValues((s) => ({ ...s, [m.id]: mode === "adjust" ? v.replace(/[^0-9.+-]/g, "") : v.replace(/[^0-9.]/g, "") }))
+                      }
+                      placeholder={mode === "adjust" ? "+0" : "0"}
                       placeholderTextColor={colors.textTertiary}
-                      keyboardType="decimal-pad"
+                      keyboardType={mode === "adjust" ? "numbers-and-punctuation" : "decimal-pad"}
                       keyboardAppearance="dark"
-                      accessibilityLabel={`${m.name} ${mode === "exact" ? "amount" : "percent"}`}
+                      accessibilityLabel={`${m.name} ${mode === "exact" ? "amount" : mode === "adjust" ? "adjustment" : "percent"}`}
                       style={styles.smallInput}
                     />
                     {mode === "percent" && <Text style={styles.affix}>%</Text>}

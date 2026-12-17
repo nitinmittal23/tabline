@@ -1,7 +1,7 @@
 import { relations } from "drizzle-orm";
 import { bigint, boolean, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-export const splitMode = pgEnum("split_mode", ["equal", "exact", "percent", "shares"]);
+export const splitMode = pgEnum("split_mode", ["equal", "exact", "percent", "shares", "adjust"]);
 export const settlementStatus = pgEnum("settlement_status", ["pending", "confirmed", "failed"]);
 export const memberRole = pgEnum("member_role", ["owner", "member"]);
 
