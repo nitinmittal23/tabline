@@ -333,6 +333,7 @@ struct GroupSettingsView: View {
     @State private var confirmLeave = false
     @State private var confirmDelete = false
     @State private var export: ShareItem?
+    @State private var exportFile: URL?
     @State private var saving = false
     @State private var saved = false
     @FocusState private var nameFocused: Bool
@@ -373,7 +374,7 @@ struct GroupSettingsView: View {
                 .card(padding: 4).padding(.top, 12)
 
                 VStack(alignment: .leading, spacing: 0) {
-                    row("Export as a spreadsheet", value: nil) { if let g { export = ShareItem(text: csv(g)) } }
+                    row("Export as a spreadsheet", value: nil) { if let g, let url = GroupExport.file(g) { exportFile = url } }
                 }
                 .card(padding: 4).padding(.top, 12)
 
@@ -398,6 +399,7 @@ struct GroupSettingsView: View {
         .screen()
         .onAppear { name = g?.group.name ?? "" }
         .sheet(item: $export) { ShareSheet(text: $0.text).presentationDetents([.medium]) }
+        .sheet(item: $exportFile) { FileShareSheet(url: $0).presentationDetents([.medium, .large]) }
         .alert(me?.balanceCents == 0 ? "Leave \(g?.group.name ?? "group")?" : "You can't leave yet", isPresented: $confirmLeave) {
             if me?.balanceCents == 0 {
                 Button("Leave", role: .destructive) { leave() }
@@ -466,13 +468,32 @@ struct GroupSettingsView: View {
         }
     }
 
-    private func csv(_ g: GroupDetail) -> String {
+}
+
+/// The group's expenses as a spreadsheet (CSV) file, ready to save to Files or share.
+enum GroupExport {
+    static func file(_ g: GroupDetail) -> URL? {
+        func q(_ v: String) -> String { "\"" + v.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
         let names = Dictionary(uniqueKeysWithValues: g.members.map { ($0.id, $0.name) })
-        var rows = ["Date,Description,Category,Amount,Paid by," + g.members.map(\.name).joined(separator: ",")]
-        for e in g.expenses {
+        var rows = [(["Date", "Description", "Category", "Amount", "Paid by"] + g.members.map(\.name)).map(q).joined(separator: ",")]
+        for e in g.expenses.sorted(by: { $0.spentAt < $1.spentAt }) {
             let shares = g.members.map { m in Money.typed(e.shares.first { $0.userId == m.id }?.cents ?? 0) }
-            rows.append([e.spentAt.formatted(.iso8601.year().month().day()), "\"\(e.description)\"", CategoryIcon.label(e.category), Money.typed(e.amountCents), names[e.paidBy] ?? ""].joined(separator: ",") + "," + shares.joined(separator: ","))
+            let cells = [e.spentAt.formatted(.iso8601.year().month().day()), e.description, CategoryIcon.label(e.category), Money.typed(e.amountCents), names[e.paidBy] ?? "Former member"] + shares
+            rows.append(cells.map(q).joined(separator: ","))
         }
-        return rows.joined(separator: "\n")
+        let safe = g.group.name.replacingOccurrences(of: "/", with: "-")
+        let url = FileManager.default.temporaryDirectory.appending(path: "\(safe) expenses.csv")
+        do {
+            try rows.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch { return nil }
     }
+}
+
+extension URL: @retroactive Identifiable { public var id: String { absoluteString } }
+
+struct FileShareSheet: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [url], applicationActivities: nil) }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
 }

@@ -79,6 +79,7 @@ struct GroupView: View {
     @State private var error: String?
     @State private var requesting = false
     @State private var shareText: ShareItem?
+    @State private var exportFile: URL?
 
     var body: some View {
         let g = session.groups[groupId]
@@ -105,6 +106,7 @@ struct GroupView: View {
             do { try await session.loadGroup(groupId) } catch { self.error = error.localizedDescription }
         }
         .sheet(item: $shareText) { ShareSheet(text: $0.text).presentationDetents([.medium]) }
+        .sheet(item: $exportFile) { FileShareSheet(url: $0).presentationDetents([.medium, .large]) }
     }
 
     @ViewBuilder
@@ -152,9 +154,25 @@ struct GroupView: View {
         }
         ErrorLine(message: error).padding(.top, 8)
 
-        SectionLabel(title: "Bills", detail: g.expenses.isEmpty ? nil : "\(g.expenses.count)")
+        HStack {
+            Text("Expenses").font(T.ui(15)).foregroundStyle(T.text2)
+            if !g.expenses.isEmpty { Text("\(g.expenses.count)").font(T.ui(13)).foregroundStyle(T.muted) }
+            Spacer()
+            if !g.expenses.isEmpty {
+                Button {
+                    Haptics.tap()
+                    exportFile = GroupExport.file(g)
+                } label: {
+                    Label("Export", systemImage: "square.and.arrow.up").font(T.ui(13, .medium)).foregroundStyle(T.text2)
+                        .padding(.horizontal, 12).frame(height: 30).background(Capsule().fill(.white.opacity(0.08)))
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel("Export expenses as a spreadsheet")
+            }
+        }
+        .padding(.horizontal, 4).padding(.top, 18).padding(.bottom, 8)
         if g.expenses.isEmpty {
-            Text("No bills yet. Tap + to add the first one.").font(T.ui(15)).foregroundStyle(T.muted).card()
+            Text("No expenses yet. Tap + to add the first one.").font(T.ui(15)).foregroundStyle(T.muted).card()
         } else {
             VStack(spacing: 0) {
                 ForEach(g.expenses) { e in ExpenseRow(expense: e, group: g, myId: myId) }
