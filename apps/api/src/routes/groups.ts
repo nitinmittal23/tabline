@@ -1,5 +1,5 @@
 import { computeShares, SplitError } from "@tabline/core";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { randomBytes } from "node:crypto";
@@ -51,6 +51,30 @@ async function requireMember(groupId: string, userId: string) {
   if (!z.string().uuid().safeParse(groupId).success || !(await isMember(groupId, userId))) {
     throw new HTTPException(404, { message: "Group not found" });
   }
+}
+
+async function groupMemberIds(groupId: string) {
+  return new Set(
+    (await db.select({ userId: groupMembers.userId }).from(groupMembers).where(eq(groupMembers.groupId, groupId))).map((m) => m.userId),
+  );
+}
+
+/** Checks the payer and everyone in the split are in the group, then works out each share. */
+async function checkedShares(groupId: string, body: z.infer<typeof NewExpense>, memberIds?: Set<string>) {
+  const ids = memberIds ?? (await groupMemberIds(groupId));
+  if (!ids.has(body.paidBy)) throw new HTTPException(400, { message: "Payer is not in this group" });
+  if (body.splits.some((s) => !ids.has(s.userId))) throw new HTTPException(400, { message: "Everyone in the split must be in this group" });
+  try {
+    return computeShares(body.amountCents, body.splitMode, body.splits);
+  } catch (e) {
+    if (e instanceof SplitError) throw new HTTPException(400, { message: e.message });
+    throw e;
+  }
+}
+
+function shareRows(expenseId: string, body: z.infer<typeof NewExpense>, shares: { userId: string; cents: number }[]) {
+  const inputByUser = new Map(body.splits.map((s) => [s.userId, s.value ?? null]));
+  return shares.map((s) => ({ expenseId, userId: s.userId, cents: s.cents, inputValue: inputByUser.get(s.userId) ?? null }));
 }
 
 export const groupRoutes = new Hono<{ Variables: AuthVars }>()
@@ -218,21 +242,7 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
     const id = c.req.param("id");
     await requireMember(id, me.id);
     const body = c.req.valid("json");
-
-    const memberIds = new Set(
-      (await db.select({ userId: groupMembers.userId }).from(groupMembers).where(eq(groupMembers.groupId, id))).map((m) => m.userId),
-    );
-    if (!memberIds.has(body.paidBy)) throw new HTTPException(400, { message: "Payer is not in this group" });
-    if (body.splits.some((s) => !memberIds.has(s.userId))) throw new HTTPException(400, { message: "Everyone in the split must be in this group" });
-
-    let shares;
-    try {
-      shares = computeShares(body.amountCents, body.splitMode, body.splits);
-    } catch (e) {
-      if (e instanceof SplitError) throw new HTTPException(400, { message: e.message });
-      throw e;
-    }
-    const inputByUser = new Map(body.splits.map((s) => [s.userId, s.value ?? null]));
+    const shares = await checkedShares(id, body);
 
     const expense = await db.transaction(async (tx) => {
       const [e] = await tx
@@ -248,12 +258,54 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
           spentAt: body.spentAt,
         })
         .returning();
-      await tx.insert(expenseShares).values(
-        shares.map((s) => ({ expenseId: e!.id, userId: s.userId, cents: s.cents, inputValue: inputByUser.get(s.userId) ?? null })),
-      );
+      await tx.insert(expenseShares).values(shareRows(e!.id, body, shares));
       return e!;
     });
     return c.json({ expense, shares }, 201);
+  })
+
+  /** Anyone in the group can fix an expense: the amount, payer, who's in and how it's split. */
+  .put("/:id/expenses/:expenseId", zValidator(NewExpense), async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    const expenseId = c.req.param("expenseId");
+    await requireMember(id, me.id);
+    if (!z.string().uuid().safeParse(expenseId).success) throw new HTTPException(404, { message: "Expense not found" });
+    const body = c.req.valid("json");
+
+    const [current] = await db
+      .select()
+      .from(expenses)
+      .where(and(eq(expenses.id, expenseId), eq(expenses.groupId, id), isNull(expenses.deletedAt)));
+    if (!current) throw new HTTPException(404, { message: "Expense not found" });
+
+    // Someone who has left can't be quietly dropped from (or kept in) an expense they were part of.
+    const memberIds = await groupMemberIds(id);
+    const before = await db.select({ userId: expenseShares.userId }).from(expenseShares).where(eq(expenseShares.expenseId, expenseId));
+    const gone = [current.paidBy, ...before.map((b) => b.userId)].find((u) => !memberIds.has(u));
+    if (gone) throw new HTTPException(409, { message: "Someone in this expense has left the group, so it can't be changed" });
+
+    const shares = await checkedShares(id, body, memberIds);
+    const expense = await db.transaction(async (tx) => {
+      const [e] = await tx
+        .update(expenses)
+        .set({
+          description: body.description,
+          category: body.category,
+          amountCents: body.amountCents,
+          paidBy: body.paidBy,
+          splitMode: body.splitMode,
+          spentAt: body.spentAt ?? current.spentAt,
+          updatedBy: me.id,
+          updatedAt: new Date(),
+        })
+        .where(eq(expenses.id, expenseId))
+        .returning();
+      await tx.delete(expenseShares).where(eq(expenseShares.expenseId, expenseId));
+      await tx.insert(expenseShares).values(shareRows(expenseId, body, shares));
+      return e!;
+    });
+    return c.json({ expense, shares });
   })
 
   .delete("/:id/expenses/:expenseId", async (c) => {

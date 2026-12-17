@@ -59,6 +59,9 @@ export async function loadLedgers(groupIds: string[]) {
         splitMode: e.splitMode,
         spentAt: e.spentAt,
         createdBy: e.createdBy,
+        createdAt: e.createdAt,
+        updatedBy: e.updatedBy,
+        updatedAt: e.updatedAt,
         shares: sharesByExpense.get(e.id) ?? [],
       }));
     const setl = settlementRows
@@ -110,6 +113,9 @@ export type Ledger = {
     splitMode: "equal" | "exact" | "percent" | "shares" | "adjust";
     spentAt: Date;
     createdBy: string;
+    createdAt: Date;
+    updatedBy: string | null;
+    updatedAt: Date | null;
     shares: { userId: string; cents: number; inputValue: number | null }[];
   }[];
   settlements: {

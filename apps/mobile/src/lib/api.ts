@@ -61,7 +61,12 @@ export type GroupDetail = {
     paidBy: string;
     splitMode: SplitMode;
     spentAt: string;
-    shares: { userId: string; cents: number }[];
+    createdBy: string;
+    createdAt: string;
+    updatedBy: string | null;
+    updatedAt: string | null;
+    /** inputValue is what was typed for this person: cents, basis points, a share weight or a +/- adjustment. */
+    shares: { userId: string; cents: number; inputValue: number | null }[];
   }[];
   settlements: {
     id: string;

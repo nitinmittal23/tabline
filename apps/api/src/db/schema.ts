@@ -69,6 +69,9 @@ export const expenses = pgTable(
     paidBy: uuid("paid_by").notNull().references(() => users.id),
     splitMode: splitMode("split_mode").notNull(),
     createdBy: uuid("created_by").notNull().references(() => users.id),
+    /** Who last changed it, and when. Null until someone edits it. */
+    updatedBy: uuid("updated_by").references(() => users.id),
+    updatedAt: timestamp("updated_at", { withTimezone: true }),
     spentAt: timestamp("spent_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),

@@ -243,7 +243,13 @@ export default function GroupScreen() {
               <View key={a.kind === "expense" ? a.e.id : a.s.id}>
                 {i > 0 && <Divider />}
                 {a.kind === "expense" ? (
-                  <ExpenseRow e={a.e} myId={myId} names={names} onLongPress={() => confirmDelete(a.e)} />
+                  <ExpenseRow
+                    e={a.e}
+                    myId={myId}
+                    names={names}
+                    onPress={() => router.push({ pathname: "/groups/[id]/expense/[expenseId]", params: { id, expenseId: a.e.id } })}
+                    onLongPress={() => confirmDelete(a.e)}
+                  />
                 ) : (
                   <SettlementRow s={a.s} names={names} />
                 )}
@@ -338,11 +344,13 @@ function ExpenseRow({
   e,
   myId,
   names,
+  onPress,
   onLongPress,
 }: {
   e: GroupDetail["expenses"][number];
   myId: string;
   names: Map<string, string>;
+  onPress: () => void;
   onLongPress: () => void;
 }) {
   const myShare = e.shares.find((s) => s.userId === myId)?.cents ?? 0;
@@ -352,9 +360,10 @@ function ExpenseRow({
   const date = new Date(e.spentAt);
   return (
     <Pressable
+      onPress={onPress}
       onLongPress={onLongPress}
       accessibilityRole="button"
-      accessibilityHint="Long press to delete"
+      accessibilityHint="Opens the details. Long press to delete"
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: "rgba(255,255,255,0.05)" }]}
     >
       <CategoryIcon id={e.category} size={40} />

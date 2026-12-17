@@ -97,6 +97,16 @@ export function useAddExpense(groupId: string) {
   });
 }
 
+export function useUpdateExpense(groupId: string) {
+  const api = useApi();
+  const invalidate = useInvalidateGroup(groupId);
+  return useMutation({
+    mutationFn: ({ expenseId, ...body }: NewExpense & { expenseId: string }) =>
+      api(`/groups/${groupId}/expenses/${expenseId}`, { method: "PUT", body }),
+    onSuccess: invalidate,
+  });
+}
+
 export function useDeleteExpense(groupId: string) {
   const api = useApi();
   const invalidate = useInvalidateGroup(groupId);

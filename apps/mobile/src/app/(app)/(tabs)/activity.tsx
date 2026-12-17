@@ -66,7 +66,10 @@ export default function Activity() {
 
 function Row({ item, myId }: { item: ActivityItem; myId: string }) {
   const who = (p: { id: string; name: string }) => (p.id === myId ? "You" : p.name.split(" ")[0]);
-  const open = () => router.push(`/groups/${item.group.id}`);
+  const open = () =>
+    item.kind === "expense"
+      ? router.push({ pathname: "/groups/[id]/expense/[expenseId]", params: { id: item.group.id, expenseId: item.id } })
+      : router.push(`/groups/${item.group.id}`);
 
   if (item.kind === "payment") {
     const mine = item.from.id === myId || item.to.id === myId;

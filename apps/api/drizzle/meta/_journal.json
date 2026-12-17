@@ -29,6 +29,13 @@
       "when": 1797506146668,
       "tag": "0003_pay_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797509258129,
+      "tag": "0004_expense_edits",
+      "breakpoints": true
     }
   ]
 }
