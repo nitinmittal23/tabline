@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Alert, Platform, StyleSheet, Text, TextInput, View } from "react-native";
 import { colors } from "@/theme";
 import { Glass } from "./Glass";
+import { GoogleLogo } from "./GoogleLogo";
 import { PillButton } from "./PillButton";
 import { Divider } from "./ui";
 
@@ -84,6 +85,7 @@ export function SignInMethods() {
       <Divider />
       <Method
         symbol="g.circle.fill"
+        logo={<GoogleLogo size={17} />}
         label="Google"
         detail={google?.email}
         action={
@@ -114,12 +116,24 @@ function friendly(msg: string) {
   return msg;
 }
 
-function Method({ symbol, label, detail, action }: { symbol: SFSymbol; label: string; detail?: string; action?: React.ReactNode }) {
+function Method({
+  symbol,
+  logo,
+  label,
+  detail,
+  action,
+}: {
+  symbol: SFSymbol;
+  logo?: React.ReactNode;
+  label: string;
+  detail?: string;
+  action?: React.ReactNode;
+}) {
   const linked = !!detail;
   return (
     <View style={styles.row}>
       <View style={styles.icon}>
-        <SymbolView name={symbol} size={17} tintColor={colors.text} />
+        {logo ?? <SymbolView name={symbol} size={17} tintColor={colors.text} />}
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.label}>{label}</Text>

@@ -4,6 +4,7 @@ import { Redirect, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Glass } from "@/components/Glass";
+import { GoogleLogo } from "@/components/GoogleLogo";
 import { PillButton } from "@/components/PillButton";
 import { TablineMark } from "@/components/TablineMark";
 import { ErrorText, Field, Screen } from "@/components/ui";
@@ -67,7 +68,7 @@ export default function SignIn() {
               onPress={() => run(() => oauth.login({ provider: "google" }))}
               style={({ pressed }) => [styles.google, pressed && { opacity: 0.85 }]}
             >
-              <Text style={styles.googleG}>G</Text>
+              <GoogleLogo size={20} />
               <Text style={styles.googleText}>Continue with Google</Text>
             </Pressable>
           )}
@@ -139,7 +140,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.22)",
   },
-  googleG: { color: "#fff", fontSize: 20, fontWeight: "800" },
   googleText: { color: "#fff", fontSize: 19, fontWeight: "600", letterSpacing: -0.2 },
   hero: { alignItems: "center", gap: 12, marginTop: 72 },
   logo: { marginBottom: 8 },
