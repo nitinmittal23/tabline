@@ -4,13 +4,13 @@ import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { useState } from "react";
-import { ActionSheetIOS, Alert, Pressable, Text, View } from "react-native";
+import { ActionSheetIOS, ActivityIndicator, Alert, Pressable, Text, TextInput, View } from "react-native";
 import { SymbolView } from "expo-symbols";
 import { Avatar, AvatarStack } from "@/components/Avatar";
 import { Glass } from "@/components/Glass";
 import { Money } from "@/components/Money";
 import { PillButton } from "@/components/PillButton";
-import { ErrorText, Field, NavBar, Screen, SectionTitle } from "@/components/ui";
+import { NavBar, Screen, SectionTitle } from "@/components/ui";
 import { chain } from "@/lib/config";
 import { pickProfilePhoto } from "@/lib/people";
 import { usePeople, useMe, useSaveMe } from "@/lib/queries";
@@ -27,6 +27,12 @@ export default function Profile() {
   const balance = useUsdcBalance(address);
   const user = me.data?.user;
   const [name, setName] = useState(user?.name ?? "");
+  const [editing, setEditing] = useState(false);
+  const saveName = () => {
+    const next = name.trim();
+    if (!next || next === user?.name) return setEditing(false);
+    save.mutate({ name: next }, { onSuccess: () => setEditing(false), onError: (e) => Alert.alert("Couldn't save your name", e.message) });
+  };
   const [copied, setCopied] = useState(false);
   const people = usePeople();
   const { sync, syncing } = useSyncContacts();
@@ -61,7 +67,43 @@ export default function Profile() {
             <SymbolView name="camera.fill" size={14} tintColor="#fff" />
           </View>
         </Pressable>
-        <Text style={[t.title, { color: colors.text }]}>{user?.name}</Text>
+        {editing ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              autoFocus
+              maxLength={40}
+              returnKeyType="done"
+              onSubmitEditing={saveName}
+              selectionColor={colors.iris}
+              keyboardAppearance="dark"
+              accessibilityLabel="Your name"
+              style={[t.title, { color: colors.text, minWidth: 160, textAlign: "center", borderBottomWidth: 1, borderColor: colors.hairline, paddingVertical: 2 }]}
+            />
+            {save.isPending ? (
+              <ActivityIndicator color={colors.text} />
+            ) : (
+              <Pressable accessibilityRole="button" accessibilityLabel="Save name" hitSlop={10} onPress={saveName}>
+                <SymbolView name="checkmark.circle.fill" size={28} tintColor={colors.mint} />
+              </Pressable>
+            )}
+          </View>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Edit your name"
+            hitSlop={8}
+            onPress={() => {
+              setName(user?.name ?? "");
+              setEditing(true);
+            }}
+            style={{ flexDirection: "row", alignItems: "center", gap: 8 }}
+          >
+            <Text style={[t.title, { color: colors.text }]}>{user?.name}</Text>
+            <SymbolView name="pencil" size={16} tintColor={colors.textTertiary} weight="semibold" />
+          </Pressable>
+        )}
         {user?.email && <Text style={{ color: colors.textSecondary }}>{user.email}</Text>}
       </View>
 
@@ -117,20 +159,6 @@ export default function Profile() {
         <Text style={{ color: colors.textTertiary, fontSize: 12, marginTop: 10 }}>
           Only send USDC on Base to this address. Tabline never holds your money; this wallet is yours.
         </Text>
-      </Glass>
-
-      <SectionTitle>Name</SectionTitle>
-      <Glass>
-        <Field label="Shown to friends" value={name} onChangeText={setName} maxLength={40} />
-        <ErrorText error={save.error} />
-        <PillButton
-          title="Save"
-          size="md"
-          style={{ marginTop: 12 }}
-          disabled={!name.trim() || name.trim() === user?.name}
-          loading={save.isPending}
-          onPress={() => save.mutate({ name: name.trim() })}
-        />
       </Glass>
 
       <PillButton
