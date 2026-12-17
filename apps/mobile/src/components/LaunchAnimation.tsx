@@ -7,21 +7,28 @@ import { Background } from "./Background";
 let playedThisLaunch = false;
 
 /**
- * Plays the logo animation once per cold start, over whatever is loading underneath, then
- * lifts away. Waits for `ready` so the screen behind it is never a spinner.
+ * On a cold start, covers the screen until Privy knows who you are. Signed in: plays the logo
+ * animation once, then lifts away into Home. Signed out: steps aside straight away, because the
+ * intro opens with the same logo animation and two in a row would jump.
  */
-export function LaunchAnimation({ ready }: { ready: boolean }) {
+export function LaunchAnimation({ ready, signedIn }: { ready: boolean; signedIn: boolean }) {
   const [visible, setVisible] = useState(!playedThisLaunch);
   const [markDone, setMarkDone] = useState(false);
   const fade = useSharedValue(1);
 
   useEffect(() => {
-    if (!visible || !markDone || !ready) return;
+    if (!visible || !ready) return;
+    if (!signedIn) {
+      playedThisLaunch = true;
+      setVisible(false);
+      return;
+    }
+    if (!markDone) return;
     playedThisLaunch = true;
     fade.value = withTiming(0, { duration: 380, easing: Easing.out(Easing.quad) }, (finished) => {
       if (finished) runOnJS(setVisible)(false);
     });
-  }, [visible, markDone, ready, fade]);
+  }, [visible, ready, signedIn, markDone, fade]);
 
   const overlay = useAnimatedStyle(() => ({ opacity: fade.value }));
   const lift = useAnimatedStyle(() => ({ transform: [{ scale: 1 + (1 - fade.value) * 0.25 }] }));
@@ -30,9 +37,12 @@ export function LaunchAnimation({ ready }: { ready: boolean }) {
   return (
     <Animated.View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center", zIndex: 100 }, overlay]}>
       <Background />
-      <Animated.View style={lift}>
-        <AnimatedMark size={132} delay={120} onDone={() => setMarkDone(true)} />
-      </Animated.View>
+      {/* Only start the logo once we know it's a signed-in launch. */}
+      {ready && signedIn && (
+        <Animated.View style={lift}>
+          <AnimatedMark size={132} delay={60} onDone={() => setMarkDone(true)} />
+        </Animated.View>
+      )}
     </Animated.View>
   );
 }

@@ -38,6 +38,6 @@ export default function RootLayout() {
 
 /** The logo animation on every cold start, lifted once Privy knows whether you're signed in. */
 function Launch() {
-  const { isReady } = usePrivy();
-  return <LaunchAnimation ready={isReady} />;
+  const { isReady, user } = usePrivy();
+  return <LaunchAnimation ready={isReady} signedIn={!!user} />;
 }
