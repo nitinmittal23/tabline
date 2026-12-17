@@ -65,10 +65,10 @@ export default function People() {
         <>
           <SectionTitle>Add someone</SectionTitle>
           <Glass contentStyle={{ gap: 14 }}>
-            <Field label="Name" placeholder="Priya" value={name} onChangeText={setName} maxLength={80} />
+            <Field label="Name" placeholder="James Carter" value={name} onChangeText={setName} maxLength={80} />
             <Field
               label="Email"
-              placeholder="priya@example.com"
+              placeholder="james@example.com"
               value={email}
               onChangeText={setEmail}
               autoCapitalize="none"

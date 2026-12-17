@@ -72,7 +72,7 @@ export default function NewGroup() {
         <SymbolTile symbol={symbol} colors={groupGradient(symbol)} size={88} />
       </View>
       <Glass>
-        <Field label="Group name" placeholder="Goa trip, Flat 4B, Friday dinners" value={name} onChangeText={setName} autoFocus maxLength={40} />
+        <Field label="Group name" placeholder="Ski trip, Flat 4B, Friday dinners" value={name} onChangeText={setName} autoFocus maxLength={40} />
       </Glass>
 
       <SectionTitle right={<Text style={{ color: colors.iris, fontWeight: "600" }} onPress={() => router.push("/people")}>Manage</Text>}>
