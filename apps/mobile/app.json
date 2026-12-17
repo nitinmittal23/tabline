@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "Tabline",
+    "slug": "tabline",
+    "scheme": "tabline",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0A0B1A",
+    "ios": {
+      "bundleIdentifier": "app.tabline",
+      "supportsTablet": false,
+      "usesAppleSignIn": true,
+      "associatedDomains": ["applinks:tabline.app"],
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Tabline uses Face ID to confirm payments.",
+        "ITSAppUsesNonExemptEncryption": false
+      }
+    },
+    "android": {
+      "package": "app.tabline",
+      "adaptiveIcon": {
+        "backgroundColor": "#0A0B1A",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-font",
+      "expo-apple-authentication",
+      ["expo-local-authentication", { "faceIDPermission": "Tabline uses Face ID to confirm payments." }],
+      ["expo-splash-screen", { "backgroundColor": "#0A0B1A", "image": "./assets/splash-icon.png", "imageWidth": 120 }]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

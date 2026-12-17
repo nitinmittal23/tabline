@@ -1,0 +1,227 @@
+import { computeShares, SplitError } from "@tabline/core";
+import { and, eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { randomBytes } from "node:crypto";
+import type { Hash } from "viem";
+import { z } from "zod";
+import { db, schema } from "../db/index.js";
+import { env } from "../env.js";
+import { mustUser, requireAuth, type AuthVars } from "../lib/auth.js";
+import { chain, verifyUsdcTransfer } from "../lib/chain.js";
+import { isMember, loadLedgers } from "../lib/ledger.js";
+import { zValidator } from "../lib/validate.js";
+
+const { groups, groupMembers, invites, expenses, expenseShares, settlements, users } = schema;
+
+const INVITE_TTL_DAYS = 14;
+
+const NewGroup = z.object({
+  name: z.string().trim().min(1).max(40),
+  symbol: z.string().max(60).optional(),
+});
+
+const NewExpense = z.object({
+  description: z.string().trim().min(1).max(80),
+  category: z.string().max(30).default("general"),
+  amountCents: z.number().int().positive().max(100_000_000),
+  paidBy: z.string().uuid(),
+  splitMode: z.enum(["equal", "exact", "percent", "shares"]),
+  splits: z.array(z.object({ userId: z.string().uuid(), value: z.number().int().nonnegative().optional() })).min(1),
+  spentAt: z.coerce.date().optional(),
+});
+
+const NewSettlement = z.object({
+  toUserId: z.string().uuid(),
+  amountCents: z.number().int().positive(),
+  txHash: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+});
+
+async function requireMember(groupId: string, userId: string) {
+  if (!z.string().uuid().safeParse(groupId).success || !(await isMember(groupId, userId))) {
+    throw new HTTPException(404, { message: "Group not found" });
+  }
+}
+
+export const groupRoutes = new Hono<{ Variables: AuthVars }>()
+  .use(requireAuth)
+
+  /** Home: every group I'm in, with my balance in each. */
+  .get("/", async (c) => {
+    const me = mustUser(c.get("user"));
+    const mine = await db.select({ groupId: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, me.id));
+    const ledgers = await loadLedgers(mine.map((m) => m.groupId));
+    const list = [...ledgers.values()]
+      .map((l) => ({
+        ...l.group,
+        members: l.members.map((m) => ({ id: m.id, name: m.name })),
+        myBalanceCents: l.members.find((m) => m.id === me.id)?.balanceCents ?? 0,
+        lastActivityAt: l.expenses[0]?.spentAt ?? l.group.createdAt,
+      }))
+      .sort((a, b) => b.lastActivityAt.getTime() - a.lastActivityAt.getTime());
+    const owedToMe = list.reduce((a, g) => a + Math.max(0, g.myBalanceCents), 0);
+    const iOwe = list.reduce((a, g) => a + Math.max(0, -g.myBalanceCents), 0);
+    return c.json({ groups: list, totals: { owedToMeCents: owedToMe, iOweCents: iOwe, netCents: owedToMe - iOwe } });
+  })
+
+  .post("/", zValidator(NewGroup), async (c) => {
+    const me = mustUser(c.get("user"));
+    const body = c.req.valid("json");
+    const group = await db.transaction(async (tx) => {
+      const [g] = await tx.insert(groups).values({ name: body.name, symbol: body.symbol, createdBy: me.id }).returning();
+      await tx.insert(groupMembers).values({ groupId: g!.id, userId: me.id, role: "owner" });
+      return g!;
+    });
+    return c.json({ group }, 201);
+  })
+
+  .get("/:id", async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    await requireMember(id, me.id);
+    const ledger = (await loadLedgers([id])).get(id)!;
+    return c.json({ ...ledger, chainId: chain.id });
+  })
+
+  /** Leave a group. Only allowed when you're settled up there. */
+  .delete("/:id/members/me", async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    await requireMember(id, me.id);
+    const ledger = (await loadLedgers([id])).get(id)!;
+    if ((ledger.members.find((m) => m.id === me.id)?.balanceCents ?? 0) !== 0) {
+      throw new HTTPException(409, { message: "Settle up before leaving this group" });
+    }
+    await db.delete(groupMembers).where(and(eq(groupMembers.groupId, id), eq(groupMembers.userId, me.id)));
+    return c.json({ ok: true });
+  })
+
+  .post("/:id/invites", async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    await requireMember(id, me.id);
+    const token = randomBytes(12).toString("base64url");
+    const expiresAt = new Date(Date.now() + INVITE_TTL_DAYS * 86_400_000);
+    await db.insert(invites).values({ token, groupId: id, createdBy: me.id, expiresAt });
+    return c.json({ token, url: `${env.INVITE_BASE_URL}/${token}`, expiresAt }, 201);
+  })
+
+  .post("/:id/expenses", zValidator(NewExpense), async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    await requireMember(id, me.id);
+    const body = c.req.valid("json");
+
+    const memberIds = new Set(
+      (await db.select({ userId: groupMembers.userId }).from(groupMembers).where(eq(groupMembers.groupId, id))).map((m) => m.userId),
+    );
+    if (!memberIds.has(body.paidBy)) throw new HTTPException(400, { message: "Payer is not in this group" });
+    if (body.splits.some((s) => !memberIds.has(s.userId))) throw new HTTPException(400, { message: "Everyone in the split must be in this group" });
+
+    let shares;
+    try {
+      shares = computeShares(body.amountCents, body.splitMode, body.splits);
+    } catch (e) {
+      if (e instanceof SplitError) throw new HTTPException(400, { message: e.message });
+      throw e;
+    }
+    const inputByUser = new Map(body.splits.map((s) => [s.userId, s.value ?? null]));
+
+    const expense = await db.transaction(async (tx) => {
+      const [e] = await tx
+        .insert(expenses)
+        .values({
+          groupId: id,
+          description: body.description,
+          category: body.category,
+          amountCents: body.amountCents,
+          paidBy: body.paidBy,
+          splitMode: body.splitMode,
+          createdBy: me.id,
+          spentAt: body.spentAt,
+        })
+        .returning();
+      await tx.insert(expenseShares).values(
+        shares.map((s) => ({ expenseId: e!.id, userId: s.userId, cents: s.cents, inputValue: inputByUser.get(s.userId) ?? null })),
+      );
+      return e!;
+    });
+    return c.json({ expense, shares }, 201);
+  })
+
+  .delete("/:id/expenses/:expenseId", async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    await requireMember(id, me.id);
+    const [row] = await db
+      .update(expenses)
+      .set({ deletedAt: new Date() })
+      .where(and(eq(expenses.id, c.req.param("expenseId")), eq(expenses.groupId, id)))
+      .returning({ id: expenses.id });
+    if (!row) throw new HTTPException(404, { message: "Expense not found" });
+    return c.json({ ok: true });
+  })
+
+  /**
+   * Record a USDC settlement the app already sent from my wallet. The server checks the
+   * transaction on-chain; balances only move once it is confirmed.
+   */
+  .post("/:id/settlements", zValidator(NewSettlement), async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    await requireMember(id, me.id);
+    const body = c.req.valid("json");
+    if (body.toUserId === me.id) throw new HTTPException(400, { message: "You can't pay yourself" });
+    if (!(await isMember(id, body.toUserId))) throw new HTTPException(400, { message: "Recipient is not in this group" });
+    const [to] = await db.select().from(users).where(eq(users.id, body.toUserId));
+    if (!me.walletAddress || !to?.walletAddress) throw new HTTPException(400, { message: "Both people need a wallet" });
+
+    const [existing] = await db.select().from(settlements).where(eq(settlements.txHash, body.txHash.toLowerCase()));
+    if (existing) throw new HTTPException(409, { message: "This transaction is already recorded" });
+
+    const [row] = await db
+      .insert(settlements)
+      .values({
+        groupId: id,
+        fromUserId: me.id,
+        toUserId: body.toUserId,
+        amountCents: body.amountCents,
+        chainId: chain.id,
+        txHash: body.txHash.toLowerCase(),
+      })
+      .returning();
+    const settlement = await refreshSettlement(row!.id);
+    return c.json({ settlement }, 201);
+  })
+
+  .post("/:id/settlements/:settlementId/verify", async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    await requireMember(id, me.id);
+    const [row] = await db
+      .select({ id: settlements.id })
+      .from(settlements)
+      .where(and(eq(settlements.id, c.req.param("settlementId")), eq(settlements.groupId, id)));
+    if (!row) throw new HTTPException(404, { message: "Settlement not found" });
+    return c.json({ settlement: await refreshSettlement(row.id) });
+  });
+
+async function refreshSettlement(settlementId: string) {
+  const [s] = await db.select().from(settlements).where(eq(settlements.id, settlementId));
+  if (!s || s.status !== "pending") return s;
+  const [from] = await db.select().from(users).where(eq(users.id, s.fromUserId));
+  const [to] = await db.select().from(users).where(eq(users.id, s.toUserId));
+  const result = await verifyUsdcTransfer({
+    txHash: s.txHash as Hash,
+    from: from!.walletAddress!,
+    to: to!.walletAddress!,
+    amountCents: s.amountCents,
+  });
+  if (result.status === "pending") return s;
+  const [updated] = await db
+    .update(settlements)
+    .set(result.status === "confirmed" ? { status: "confirmed", blockNumber: result.blockNumber } : { status: "failed" })
+    .where(eq(settlements.id, settlementId))
+    .returning();
+  return updated;
+}

@@ -1,0 +1,126 @@
+import { useLoginWithEmail, useLoginWithOAuth, usePrivy } from "@privy-io/expo";
+import * as AppleAuthentication from "expo-apple-authentication";
+import { Redirect, useLocalSearchParams } from "expo-router";
+import { LinearGradient } from "expo-linear-gradient";
+import { useState } from "react";
+import { Platform, StyleSheet, Text, View } from "react-native";
+import { Glass } from "@/components/Glass";
+import { PillButton } from "@/components/PillButton";
+import { ErrorText, Field, Screen } from "@/components/ui";
+import { colors, type as t } from "@/theme";
+
+export default function SignIn() {
+  const { user, isReady } = usePrivy();
+  const { next } = useLocalSearchParams<{ next?: string }>();
+  const email = useLoginWithEmail();
+  const oauth = useLoginWithOAuth();
+  const [address, setAddress] = useState("");
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState(false);
+
+  if (isReady && user) return <Redirect href={(next as "/") ?? "/"} />;
+
+  const run = async (fn: () => Promise<unknown>) => {
+    setError(undefined);
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Screen
+      scroll={false}
+      footer={
+        <View style={{ gap: 12 }}>
+          <ErrorText error={error} />
+          {!sent ? (
+            <PillButton
+              title="Continue with email"
+              icon="envelope.fill"
+              loading={busy}
+              disabled={!/^\S+@\S+\.\S+$/.test(address)}
+              onPress={() => run(async () => {
+                await email.sendCode({ email: address.trim() });
+                setSent(true);
+              })}
+            />
+          ) : (
+            <PillButton
+              title="Sign in"
+              loading={busy}
+              disabled={code.length < 6}
+              onPress={() => run(() => email.loginWithCode({ code, email: address.trim() }))}
+            />
+          )}
+          {Platform.OS === "ios" && !sent && (
+            <AppleAuthentication.AppleAuthenticationButton
+              buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+              buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.WHITE}
+              cornerRadius={28}
+              style={{ height: 56 }}
+              onPress={() => run(() => oauth.login({ provider: "apple" }))}
+            />
+          )}
+          {sent && <PillButton title="Use a different email" variant="plain" size="md" onPress={() => { setSent(false); setCode(""); }} />}
+        </View>
+      }
+    >
+      <View style={styles.hero}>
+        <View style={styles.logo}>
+          <LinearGradient colors={colors.irisGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          <LinearGradient colors={["rgba(255,255,255,0.5)", "rgba(255,255,255,0)"]} style={styles.logoSheen} />
+          <Text style={styles.logoMark}>T</Text>
+        </View>
+        <Text style={[t.hero, { color: colors.text, fontSize: 44 }]}>Tabline</Text>
+        <Text style={[t.body, { color: colors.textSecondary, textAlign: "center", maxWidth: 300 }]}>
+          Split bills with friends. Settle up in seconds with USDC.
+        </Text>
+      </View>
+
+      <Glass style={{ marginTop: 32 }}>
+        {!sent ? (
+          <Field
+            label="Email"
+            placeholder="you@example.com"
+            value={address}
+            onChangeText={setAddress}
+            autoCapitalize="none"
+            autoComplete="email"
+            keyboardType="email-address"
+            textContentType="emailAddress"
+          />
+        ) : (
+          <View style={{ gap: 10 }}>
+            <Text style={{ color: colors.textSecondary }}>We sent a 6-digit code to {address.trim()}.</Text>
+            <Field
+              label="Code"
+              placeholder="123456"
+              value={code}
+              onChangeText={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))}
+              keyboardType="number-pad"
+              textContentType="oneTimeCode"
+              autoFocus
+              style={{ letterSpacing: 8, fontVariant: ["tabular-nums"], fontSize: 22 }}
+            />
+          </View>
+        )}
+      </Glass>
+      <Text style={styles.fine}>A wallet is created for you on sign-in. Only you control it.</Text>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  hero: { alignItems: "center", gap: 12, marginTop: 72 },
+  logo: { width: 84, height: 84, borderRadius: 26, overflow: "hidden", alignItems: "center", justifyContent: "center", marginBottom: 8 },
+  logoSheen: { position: "absolute", top: 0, left: 0, right: 0, height: 42 },
+  logoMark: { color: "#fff", fontSize: 44, fontWeight: "800", letterSpacing: -2 },
+  fine: { color: colors.textTertiary, fontSize: 13, textAlign: "center", marginTop: 14 },
+});

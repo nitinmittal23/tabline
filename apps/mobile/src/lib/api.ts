@@ -1,0 +1,80 @@
+import { usePrivy } from "@privy-io/expo";
+import { useCallback } from "react";
+import { config } from "./config";
+
+export type User = { id: string; name: string; email: string | null; walletAddress: string | null };
+
+export type GroupSummary = {
+  id: string;
+  name: string;
+  symbol: string;
+  members: { id: string; name: string }[];
+  myBalanceCents: number;
+  lastActivityAt: string;
+};
+
+export type SplitMode = "equal" | "exact" | "percent" | "shares";
+
+export type GroupDetail = {
+  group: { id: string; name: string; symbol: string; createdAt: string };
+  members: { id: string; name: string; walletAddress: string | null; role: "owner" | "member"; balanceCents: number }[];
+  expenses: {
+    id: string;
+    description: string;
+    category: string;
+    amountCents: number;
+    paidBy: string;
+    splitMode: SplitMode;
+    spentAt: string;
+    shares: { userId: string; cents: number }[];
+  }[];
+  settlements: {
+    id: string;
+    fromUserId: string;
+    toUserId: string;
+    amountCents: number;
+    txHash: string;
+    status: "pending" | "confirmed" | "failed";
+    createdAt: string;
+  }[];
+  plan: { fromUserId: string; toUserId: string; amountCents: number }[];
+  chainId: number;
+};
+
+export type InvitePreview = {
+  group: { id: string; name: string; symbol: string };
+  inviterName: string;
+  members: { id: string; name: string }[];
+  alreadyMember: boolean;
+};
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+  }
+}
+
+/** Returns a fetcher that attaches the Privy access token. */
+export function useApi() {
+  const { getAccessToken } = usePrivy();
+  return useCallback(
+    async <T,>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> => {
+      const token = await getAccessToken();
+      const res = await fetch(`${config.apiUrl}${path}`, {
+        method: init.method ?? "GET",
+        headers: {
+          "content-type": "application/json",
+          ...(token ? { authorization: `Bearer ${token}` } : {}),
+        },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status);
+      return data as T;
+    },
+    [getAccessToken],
+  );
+}
