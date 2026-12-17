@@ -85,7 +85,16 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
   .get("/", async (c) => {
     const me = mustUser(c.get("user"));
     const mine = await db.select({ groupId: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, me.id));
-    const ledgers = await loadLedgers(mine.map((m) => m.groupId));
+    const all = await loadLedgers(mine.map((m) => m.groupId));
+    // Archived groups are listed separately and left out of balances and friends.
+    const summary = (l: typeof all extends Map<string, infer L> ? L : never) => ({
+      ...l.group,
+      members: l.members.map((m) => ({ id: m.id, name: m.name, avatarUrl: m.avatarUrl })),
+      myBalanceCents: l.members.find((m) => m.id === me.id)?.balanceCents ?? 0,
+      lastActivityAt: l.expenses[0]?.spentAt ?? l.group.createdAt,
+    });
+    const archived = [...all.values()].filter((l) => l.group.archivedAt).map(summary);
+    const ledgers = new Map([...all].filter(([, l]) => !l.group.archivedAt));
     const list = [...ledgers.values()]
       .map((l) => ({
         ...l.group,
@@ -116,6 +125,7 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
     );
     return c.json({
       groups: list,
+      archived,
       friends: friendList,
       totals: { owedToMeCents: owedToMe, iOweCents: iOwe, netCents: owedToMe - iOwe },
     });
@@ -225,6 +235,31 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
       await tx.delete(invites).where(eq(invites.groupId, id));
       await tx.delete(groupMembers).where(eq(groupMembers.groupId, id));
     });
+    return c.json({ ok: true });
+  })
+
+  /**
+   * Archive instead of delete: everything is kept and it can be restored. The owner can archive
+   * at any time; anyone else only once everybody in the group is settled up.
+   */
+  .post("/:id/archive", async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    await requireMember(id, me.id);
+    const ledger = (await loadLedgers([id])).get(id)!;
+    const isOwner = ledger.members.find((m) => m.id === me.id)?.role === "owner";
+    if (!isOwner && ledger.members.some((m) => m.balanceCents !== 0)) {
+      throw new HTTPException(409, { message: "Everyone needs to settle up before the group can be archived" });
+    }
+    await db.update(groups).set({ archivedAt: new Date(), archivedBy: me.id }).where(eq(groups.id, id));
+    return c.json({ ok: true });
+  })
+
+  .post("/:id/restore", async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    await requireMember(id, me.id);
+    await db.update(groups).set({ archivedAt: null, archivedBy: null }).where(eq(groups.id, id));
     return c.json({ ok: true });
   })
 

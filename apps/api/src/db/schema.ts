@@ -37,6 +37,9 @@ export const groups = pgTable("groups", {
   symbol: text("symbol").notNull().default("person.3.fill"),
   createdBy: uuid("created_by").notNull().references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Archived groups are hidden from lists but keep everything, so they can be restored. */
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  archivedBy: uuid("archived_by").references(() => users.id),
 });
 
 export const groupMembers = pgTable(

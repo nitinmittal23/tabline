@@ -399,12 +399,16 @@ struct GroupSettingsView: View {
                     Button { confirmLeave = true } label: {
                         Text("Leave group").font(T.ui(16)).foregroundStyle(T.red).frame(maxWidth: .infinity, alignment: .leading).padding(12)
                     }
-                    if me?.role == "owner" {
-                        Divider().overlay(.white.opacity(0.06))
-                        Button { confirmDelete = true } label: {
-                            Text("Delete group").font(T.ui(16)).foregroundStyle(T.red).frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                    Divider().overlay(.white.opacity(0.06))
+                    Button { confirmDelete = true } label: {
+                        HStack {
+                            Text("Archive group").font(T.ui(16))
+                            Spacer()
+                            Image(systemName: "archivebox").foregroundStyle(T.muted)
                         }
+                        .padding(12).contentShape(Rectangle())
                     }
+                    .buttonStyle(PressStyle())
                 }
                 .card(padding: 4).padding(.top, 12)
             }
@@ -423,10 +427,18 @@ struct GroupSettingsView: View {
         } message: {
             Text(me?.balanceCents == 0 ? "You'll stop seeing its bills." : "Settle your \(Money.format(abs(me?.balanceCents ?? 0))) first, then you can leave.")
         }
-        .alert("Delete \(g?.group.name ?? "group")?", isPresented: $confirmDelete) {
-            Button("Delete", role: .destructive) { delete() }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("It disappears for everyone. This only works once everybody is settled up.") }
+        .alert(canArchive ? "Archive \(g?.group.name ?? "group")?" : "Everyone needs to settle up first", isPresented: $confirmDelete) {
+            if canArchive {
+                Button("Archive") { archive() }
+                Button("Cancel", role: .cancel) {}
+            } else {
+                Button("OK", role: .cancel) {}
+            }
+        } message: {
+            Text(canArchive
+                 ? (openBalances ? "It's hidden for everyone, including its open balances. Nothing is deleted, and anyone in it can restore it from Archived groups." : "It's hidden for everyone. Nothing is deleted, and anyone in it can restore it from Archived groups.")
+                 : "Only the person who made the group can archive it while balances are open. Once everyone is settled up, you can archive it too.")
+        }
     }
 
     private func row(_ title: String, value: String?, chevron: Bool = true, action: @escaping () -> Void) -> some View {
@@ -471,12 +483,19 @@ struct GroupSettingsView: View {
         }
     }
 
-    private func delete() {
+    private var openBalances: Bool { session.groups[groupId]?.members.contains { $0.balanceCents != 0 } ?? false }
+    private var canArchive: Bool {
+        let g = session.groups[groupId]
+        return g?.member(session.me?.id ?? "")?.role == "owner" || !openBalances
+    }
+
+    private func archive() {
         Task {
             do {
-                try await session.api.delete("/groups/\(groupId)")
+                let _: Empty = try await session.api.post("/groups/\(groupId)/archive", Empty())
                 await session.refreshHome()
                 router.groups = []; router.home = []
+                router.show(toast: "Group archived. Restore it any time from Archived groups.")
             } catch { self.error = error.localizedDescription }
         }
     }

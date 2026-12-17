@@ -98,6 +98,7 @@ enum Route: Hashable {
     case card
     case inbox
     case purchase(String)
+    case archived
 }
 
 /// What the floating sheets show.
@@ -237,6 +238,7 @@ extension View {
             case .card: CardView()
             case .inbox: InboxView()
             case .purchase(let id): PurchaseDetailView(purchaseId: id)
+            case .archived: ArchivedGroupsView()
             }
         }
     }

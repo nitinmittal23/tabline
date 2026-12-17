@@ -26,6 +26,16 @@ struct GroupsView: View {
                         .card(padding: 4)
                         .padding(.top, 14)
                     }
+                    if let archived = home.archived, !archived.isEmpty {
+                        Button { router.push(.archived) } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "archivebox")
+                                Text("Archived groups, \(archived.count)")
+                            }
+                            .font(T.ui(15)).foregroundStyle(T.muted).frame(maxWidth: .infinity, minHeight: 44)
+                        }
+                        .padding(.top, 12)
+                    }
                 } else {
                     HomeSkeleton().padding(.top, 14)
                 }
@@ -131,6 +141,20 @@ struct GroupView: View {
         .card()
         .padding(.top, 8)
         .rise()
+
+        if g.group.archivedAt != nil {
+            HStack(spacing: 12) {
+                Image(systemName: "archivebox").foregroundStyle(T.text2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("This group is archived").font(T.ui(15, .medium))
+                    Text("It's hidden from your groups. Nothing was deleted.").font(T.ui(13)).foregroundStyle(T.muted)
+                }
+                Spacer()
+                RowButton(title: "Restore", primary: true) { restore() }
+            }
+            .card()
+            .padding(.top, 12)
+        }
 
         if g.members.count < 2 {
             GlassButton(title: "Invite people", icon: "person.badge.plus") { router.push(.groupSettings(groupId)) }.padding(.top, 12)
@@ -238,6 +262,17 @@ struct GroupView: View {
         .padding(.horizontal, 12).padding(.vertical, 9)
     }
 
+    private func restore() {
+        Task {
+            do {
+                let _: Empty = try await session.api.post("/groups/\(groupId)/restore", Empty())
+                await session.afterChange(group: groupId)
+                Haptics.success()
+                router.show(toast: "Group restored")
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
     private struct Link: Decodable { let url: String; let amountCents: Int }
 
     private func request(_ p: PlanItem, g: GroupDetail) {
@@ -316,4 +351,47 @@ struct ShareSheet: UIViewControllerRepresentable {
     let text: String
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [text], applicationActivities: nil) }
     func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}
+
+/// Archived groups, each one tap from coming back.
+struct ArchivedGroupsView: View {
+    @Environment(Session.self) private var session
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                NavHeader(title: "Archived groups", back: { router.pop() })
+                let list = session.home?.archived ?? []
+                if list.isEmpty {
+                    EmptyState(icon: "archivebox", title: "Nothing archived", text: "Groups you archive end up here, ready to restore.")
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(list) { g in
+                            HStack(spacing: 0) {
+                                GroupRow(group: g)
+                                RowButton(title: "Restore") { restore(g.id) }.padding(.trailing, 12)
+                            }
+                        }
+                    }
+                    .card(padding: 4)
+                    .padding(.top, 8)
+                    Text("Archived groups keep all their expenses and payments.").font(T.ui(13)).foregroundStyle(T.muted).padding(.horizontal, 4).padding(.top, 10)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 120)
+        }
+        .refreshable { await session.refreshHome() }
+        .screen()
+    }
+
+    private func restore(_ id: String) {
+        Task {
+            let _: Empty? = try? await session.api.post("/groups/\(id)/restore", Empty())
+            await session.refreshHome()
+            Haptics.success()
+            router.show(toast: "Group restored")
+        }
+    }
 }

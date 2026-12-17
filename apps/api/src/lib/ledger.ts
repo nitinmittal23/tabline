@@ -92,7 +92,7 @@ export async function loadLedgers(groupIds: string[]) {
       setl.filter((s) => s.status === "confirmed"),
     );
     out.set(g.id, {
-      group: { id: g.id, name: g.name, symbol: g.symbol, createdAt: g.createdAt },
+      group: { id: g.id, name: g.name, symbol: g.symbol, createdAt: g.createdAt, archivedAt: g.archivedAt },
       members: members.map((m) => ({
         id: m.id,
         name: m.name,
@@ -110,7 +110,7 @@ export async function loadLedgers(groupIds: string[]) {
 }
 
 export type Ledger = {
-  group: { id: string; name: string; symbol: string; createdAt: Date };
+  group: { id: string; name: string; symbol: string; createdAt: Date; archivedAt: Date | null };
   members: { id: string; name: string; walletAddress: string | null; avatarUrl: string | null; role: "owner" | "member"; balanceCents: number }[];
   expenses: {
     id: string;

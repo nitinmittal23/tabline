@@ -39,6 +39,7 @@ struct Totals: Codable, Hashable {
 
 struct GroupsResponse: Codable {
     let groups: [GroupSummary]
+    var archived: [GroupSummary]? = nil
     let friends: [Friend]
     let totals: Totals
 }
@@ -101,6 +102,7 @@ struct GroupInfo: Codable, Hashable {
     let name: String
     let symbol: String?
     let createdAt: Date
+    var archivedAt: Date? = nil
 }
 
 struct GroupDetail: Codable, Hashable {
