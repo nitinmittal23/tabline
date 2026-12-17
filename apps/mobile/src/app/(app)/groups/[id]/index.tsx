@@ -77,7 +77,15 @@ export default function GroupScreen() {
         </View>
 
         <Glass rounded={30}>
-          {myBalance === 0 ? (
+          {data.members.length === 1 ? (
+            <View style={{ alignItems: "center", gap: 4, paddingVertical: 6 }}>
+              <Text style={[t.caption, { color: colors.textTertiary }]}>You've spent</Text>
+              <Money cents={data.expenses.reduce((a, e) => a + e.amountCents, 0)} size={40} />
+              <Text style={{ color: colors.textTertiary, fontSize: 13 }}>
+                {data.expenses.length} {data.expenses.length === 1 ? "expense" : "expenses"} · just you in this group
+              </Text>
+            </View>
+          ) : myBalance === 0 ? (
             <View style={{ alignItems: "center", gap: 6, paddingVertical: 6 }}>
               <SymbolView name="checkmark.seal.fill" size={28} tintColor={colors.mint} />
               <Text style={[t.headline, { color: colors.text }]}>You're all settled up</Text>
@@ -213,6 +221,11 @@ function ExpenseRow({
           <>
             <Text style={styles.small}>you borrowed</Text>
             <Money cents={borrowed} tone="rose" size={15} />
+          </>
+        ) : myShare > 0 ? (
+          <>
+            <Text style={styles.small}>your share</Text>
+            <Money cents={myShare} size={15} />
           </>
         ) : (
           <Text style={styles.small}>not involved</Text>
