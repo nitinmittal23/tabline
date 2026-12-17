@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AnimatedMark } from "@/components/AnimatedMark";
 import { Background } from "@/components/Background";
 import { PillButton } from "@/components/PillButton";
+import { SPLASH_MARK_OFFSET_Y, SPLASH_MARK_SIZE } from "@/lib/splash";
 import { colors, gradientFor } from "@/theme";
 import { LinearGradient } from "expo-linear-gradient";
 
@@ -55,26 +56,7 @@ export default function Intro() {
     if (next >= 0) scroller.current?.scrollTo({ x: next * width, animated: true });
   };
 
-  if (page === -1) {
-    return (
-      <View style={[styles.fill, { paddingTop: insets.top, paddingBottom: insets.bottom + 16 }]}>
-        <Background />
-        <View style={styles.hero}>
-          <AnimatedMark size={150} delay={150} />
-          <Animated.Text entering={FadeInDown.delay(900).duration(500)} style={styles.brand}>
-            Tabline
-          </Animated.Text>
-          <Animated.Text entering={FadeInDown.delay(1100).duration(500)} style={styles.tagline}>
-            Split the bill.{"\n"}Settle it in seconds.
-          </Animated.Text>
-        </View>
-        <Animated.View entering={FadeInUp.delay(1400).duration(500)} style={{ paddingHorizontal: 20, gap: 12 }}>
-          <PillButton title="Get started" icon="arrow.right" onPress={() => go(0)} />
-          <PillButton title="I already have an account" variant="plain" size="md" onPress={() => router.replace("/sign-in")} />
-        </Animated.View>
-      </View>
-    );
-  }
+  if (page === -1) return <Hero onStart={() => go(0)} />;
 
   return (
     <View style={[styles.fill, { paddingTop: insets.top, paddingBottom: insets.bottom + 16 }]}>
@@ -116,6 +98,69 @@ export default function Intro() {
         </View>
         <PillButton title={last ? "Create my account" : "Next"} icon={last ? "sparkles" : "arrow.right"} onPress={() => (last ? router.replace("/sign-in") : go(page + 1))} />
       </View>
+    </View>
+  );
+}
+
+/**
+ * The opening moment. The logo starts exactly where the iPhone launch image drew it, clicks,
+ * then glides up and grows into place while the glow, name and buttons fade in.
+ */
+function Hero({ onStart }: { onStart: () => void }) {
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const slot = useRef<ComponentRef<typeof View>>(null);
+  const [target, setTarget] = useState<{ x: number; y: number } | null>(null);
+  const move = useSharedValue(0);
+  const glow = useSharedValue(0);
+  const HERO = 150;
+  const start = { x: width / 2, y: height / 2 + SPLASH_MARK_OFFSET_Y };
+
+  useEffect(() => {
+    if (!target) return;
+    move.value = withDelay(560, withTiming(1, { duration: 720, easing: Easing.inOut(Easing.cubic) }));
+    glow.value = withDelay(420, withTiming(1, { duration: 900 }));
+  }, [target, move, glow]);
+
+  const mark = useAnimatedStyle(() => {
+    const t = target ?? start;
+    const s0 = SPLASH_MARK_SIZE / HERO;
+    return {
+      transform: [
+        { translateX: start.x + (t.x - start.x) * move.value - HERO / 2 },
+        { translateY: start.y + (t.y - start.y) * move.value - HERO / 2 },
+        { scale: s0 + (1 - s0) * move.value },
+      ],
+    };
+  });
+  const glowStyle = useAnimatedStyle(() => ({ opacity: glow.value }));
+
+  return (
+    <View style={[styles.fill, { paddingTop: insets.top, paddingBottom: insets.bottom + 16, backgroundColor: colors.midnight }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, glowStyle]}>
+        <Background />
+      </Animated.View>
+      <View style={styles.hero}>
+        {/* Where the logo ends up; the moving logo below lands on this spot. */}
+        <View
+          ref={slot}
+          style={{ width: HERO, height: HERO }}
+          onLayout={() => slot.current?.measureInWindow((x, y, w, h) => setTarget({ x: x + w / 2, y: y + h / 2 }))}
+        />
+        <Animated.Text entering={FadeInDown.delay(1150).duration(550)} style={styles.brand}>
+          Tabline
+        </Animated.Text>
+        <Animated.Text entering={FadeInDown.delay(1300).duration(550)} style={styles.tagline}>
+          Split the bill.{"\n"}Settle it in seconds.
+        </Animated.Text>
+      </View>
+      <Animated.View entering={FadeInUp.delay(1550).duration(550)} style={{ paddingHorizontal: 20, gap: 12 }}>
+        <PillButton title="Get started" icon="arrow.right" onPress={onStart} />
+        <PillButton title="I already have an account" variant="plain" size="md" onPress={() => router.replace("/sign-in")} />
+      </Animated.View>
+      <Animated.View pointerEvents="none" style={[styles.flyer, mark]}>
+        <AnimatedMark size={HERO} mode="pulse" delay={80} />
+      </Animated.View>
     </View>
   );
 }
@@ -230,6 +275,7 @@ function SettleVisual() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  flyer: { position: "absolute", left: 0, top: 0, width: 150, height: 150 },
   hero: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14 },
   brand: { color: colors.text, fontSize: 52, fontWeight: "800", letterSpacing: -1.6, marginTop: 10 },
   tagline: { color: colors.textSecondary, fontSize: 20, textAlign: "center", lineHeight: 28 },

@@ -41,17 +41,50 @@ function Layer({ size, children }: { size: number; children: React.ReactNode }) 
   );
 }
 
-export function AnimatedMark({ size = 120, delay = 0, onDone }: { size?: number; delay?: number; onDone?: () => void }) {
-  const left = useSharedValue(-1);
-  const right = useSharedValue(1);
-  const linksIn = useSharedValue(0);
-  const d0 = useSharedValue(0);
-  const d1 = useSharedValue(0);
-  const d2 = useSharedValue(0);
+/**
+ * `assemble`: links fly in from the sides and lock, dots drop in.
+ * `pulse`: starts fully assembled (matching the iPhone launch image), the links tug apart and
+ * snap back together with a click, and the dots hop. Used right after the launch image so the
+ * hand-off has no visible cut.
+ * `static`: the finished mark, no motion.
+ */
+export function AnimatedMark({
+  size = 120,
+  delay = 0,
+  mode = "assemble",
+  onDone,
+}: {
+  size?: number;
+  delay?: number;
+  mode?: "assemble" | "pulse" | "static";
+  onDone?: () => void;
+}) {
+  const assembled = mode !== "assemble";
+  const left = useSharedValue(assembled ? 0 : -1);
+  const right = useSharedValue(assembled ? 0 : 1);
+  const linksIn = useSharedValue(assembled ? 1 : 0);
+  const d0 = useSharedValue(assembled ? 1 : 0);
+  const d1 = useSharedValue(assembled ? 1 : 0);
+  const d2 = useSharedValue(assembled ? 1 : 0);
   const dots = [d0, d1, d2];
   const pop = useSharedValue(1);
 
   useEffect(() => {
+    if (mode === "static") return;
+    if (mode === "pulse") {
+      const tug = (to: number) => withDelay(delay, withSequence(withTiming(to, { duration: 170, easing: Easing.out(Easing.quad) }), withSpring(0, { damping: 9, stiffness: 220 })));
+      left.value = tug(-0.16);
+      right.value = tug(0.16);
+      pop.value = withDelay(delay + 200, withSequence(withTiming(1.07, { duration: 110 }), withSpring(1, { damping: 8 })));
+      dots.forEach((d, i) => {
+        d.value = withDelay(delay + 260 + i * 90, withSequence(withTiming(0.6, { duration: 110 }), withSpring(1, { damping: 9, stiffness: 200 })));
+      });
+      if (onDone) {
+        const t = setTimeout(onDone, delay + 720);
+        return () => clearTimeout(t);
+      }
+      return;
+    }
     const ease = Easing.out(Easing.cubic);
     linksIn.value = withDelay(delay, withTiming(1, { duration: 380, easing: ease }));
     left.value = withDelay(delay, withSpring(0, { damping: 13, stiffness: 140, mass: 0.8 }));
