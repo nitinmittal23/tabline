@@ -7,6 +7,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import { Avatar } from "@/components/Avatar";
 import { categories, CategoryIcon } from "@/components/CategoryIcon";
 import { Glass } from "@/components/Glass";
+import { PayerPicker } from "@/components/PayerPicker";
 import { PillButton } from "@/components/PillButton";
 import { Segmented } from "@/components/Segmented";
 import { Divider, ErrorText, Field, NavBar, Screen, SectionTitle } from "@/components/ui";
@@ -145,20 +146,7 @@ export default function AddExpense() {
       </ScrollView>
 
       <SectionTitle>Paid by</SectionTitle>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-        {members.map((m) => (
-          <Pressable
-            key={m.id}
-            accessibilityRole="button"
-            accessibilityState={{ selected: m.id === payer }}
-            onPress={() => setPaidBy(m.id)}
-            style={[styles.chip, m.id === payer && styles.chipOn]}
-          >
-            <Avatar id={m.id} name={m.name} uri={m.avatarUrl} size={26} />
-            <Text style={{ color: colors.text, fontWeight: "600", fontSize: 14 }}>{m.id === myId ? "You" : m.name.split(" ")[0]}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
+      <PayerPicker groupId={id} members={members} myId={myId} value={payer} onChange={setPaidBy} />
 
       <SectionTitle
         right={
