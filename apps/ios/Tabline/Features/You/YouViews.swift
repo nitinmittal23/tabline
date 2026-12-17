@@ -10,6 +10,7 @@ struct YouView: View {
     @State private var share: ShareItem?
 
     var body: some View {
+        GeometryReader { geo in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
@@ -56,15 +57,20 @@ struct YouView: View {
                 .padding(.top, 12)
                 .rise(0.1)
 
+                // Pushes the version and copyright to the bottom of the screen.
+                Spacer(minLength: 24)
+
                 VStack(spacing: 4) {
                     Text("Tabline \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")")
                     Text("Made with ❤️")
                     Text("Copyright © 2026 Tabline")
                 }
-                .font(T.ui(13)).foregroundStyle(T.muted).frame(maxWidth: .infinity).padding(.top, 24)
+                .font(T.ui(13)).foregroundStyle(T.muted).frame(maxWidth: .infinity)
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 120)
+            .padding(.bottom, 112)
+            .frame(minHeight: geo.size.height, alignment: .top)
+        }
         }
         .screen()
         .task {
