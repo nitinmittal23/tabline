@@ -281,6 +281,8 @@ struct MembersSection: View {
     @State private var picked: Set<String> = []
     @State private var error: String?
     @State private var removing: Member?
+    @State private var linking: Member?
+    @State private var linkEmail = ""
 
     var body: some View {
         let g = session.groups[groupId]
@@ -297,6 +299,17 @@ struct MembersSection: View {
                             Text(m.role == "owner" ? "Made the group" : m.placeholder == true ? "Not on Tabline yet" : m.balanceCents == 0 ? "Settled up" : "Has an open balance").font(T.ui(13)).foregroundStyle(T.muted)
                         }
                         Spacer()
+                        if m.placeholder == true {
+                            Button {
+                                linkEmail = ""
+                                linking = m
+                            } label: {
+                                Text("Link").font(T.ui(14, .medium)).foregroundStyle(T.text)
+                                    .padding(.horizontal, 12).frame(height: 32).background(Capsule().fill(.white.opacity(0.1)))
+                            }
+                            .buttonStyle(PressStyle())
+                            .accessibilityLabel("Link \(m.name) to an email")
+                        }
                         if iOwn && m.id != myId {
                             Button { removing = m } label: {
                                 Image(systemName: "minus.circle").font(.system(size: 20)).foregroundStyle(T.muted).frame(width: 36, height: 36)
@@ -319,6 +332,14 @@ struct MembersSection: View {
                 .buttonStyle(PressStyle())
             }
             .card(padding: 4)
+            .alert("Link \(first(linking?.name))", isPresented: Binding(get: { linking != nil }, set: { if !$0 { linking = nil } })) {
+                TextField("Their email", text: $linkEmail)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.emailAddress)
+                Button("Link") { if let m = linking { link(m, email: linkEmail) } }
+                Button("Cancel", role: .cancel) { linking = nil }
+            } message: {
+                Text("If \(first(linking?.name)) is on Tabline with this email, their account takes this spot now, with everything they owe and paid. If not, it's theirs when they sign up with it.")
+            }
 
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
@@ -365,6 +386,27 @@ struct MembersSection: View {
 
     private var blockedTitle: String { "\(first(removing?.name)) needs to settle up first" }
     private func first(_ name: String?) -> String { name?.split(separator: " ").first.map(String.init) ?? "" }
+
+    private func link(_ m: Member, email: String) {
+        let e = email.trimmingCharacters(in: .whitespaces).lowercased()
+        linking = nil
+        guard e.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression) != nil else {
+            error = "That doesn't look like an email"
+            return
+        }
+        struct B: Encodable { let email: String }
+        struct R: Decodable { let linked: String; let name: String }
+        Task {
+            do {
+                let r: R = try await session.api.post("/groups/\(groupId)/members/\(m.id)/link", B(email: e))
+                Haptics.success()
+                await session.afterChange(group: groupId)
+                await session.loadPeople()
+                error = nil
+                share = r.linked == "account" ? nil : ShareItem(text: "I added you to \(session.groups[groupId]?.group.name ?? "our group") on Tabline. Sign up with \(e) to see what you owe and settle up\(link.map { ": \($0)" } ?? ".")")
+            } catch { self.error = error.localizedDescription }
+        }
+    }
 
     private func addPicked() {
         guard !picked.isEmpty else { return }

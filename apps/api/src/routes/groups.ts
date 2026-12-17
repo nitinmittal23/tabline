@@ -1,5 +1,5 @@
 import { computeShares, SplitError } from "@tabline/core";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { randomBytes } from "node:crypto";
@@ -236,6 +236,39 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
     return c.json({ added: [...people.keys(), ...named.map((n) => n.name)], needInvite: wanted.filter((e) => !people.has(e)) });
   })
 
+  /**
+   * Link someone who isn't on Tabline yet to an email. If that email already has an account, the account
+   * takes their place right away (expenses, shares, payments). Otherwise they take it over when they sign up.
+   */
+  .post("/:id/members/:userId/link", zValidator(z.object({ email: z.string().trim().toLowerCase().email() })), async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    const userId = c.req.param("userId");
+    await requireMember(id, me.id);
+    const email = c.req.valid("json").email;
+    const [ph] = await db.select().from(users).where(eq(users.id, userId));
+    if (!ph || !(await isMember(id, userId))) throw new HTTPException(404, { message: "Not in this group" });
+    if (!ph.placeholder) throw new HTTPException(400, { message: `${ph.name} is already on Tabline` });
+    if (email === me.email?.toLowerCase()) throw new HTTPException(400, { message: "That's your own email" });
+
+    const [target] = await db.select().from(users).where(and(sql`lower(${users.email}) = ${email}`, ne(users.id, userId)));
+    // Remember the email for next time.
+    await db.insert(contacts).values({ ownerId: me.id, email, name: target?.name ?? ph.name }).onConflictDoNothing();
+    if (!target) {
+      await db.update(users).set({ email }).where(eq(users.id, userId));
+      return c.json({ linked: "email" as const, name: ph.name });
+    }
+    // The account replaces the placeholder everywhere. Two people in one group can't be merged.
+    const phGroups = (await db.select({ g: groupMembers.groupId }).from(groupMembers).where(eq(groupMembers.userId, userId))).map((r) => r.g);
+    const clash = await db
+      .select({ g: groupMembers.groupId })
+      .from(groupMembers)
+      .where(and(eq(groupMembers.userId, target.id), inArray(groupMembers.groupId, phGroups)));
+    if (clash.length) throw new HTTPException(409, { message: `${target.name} is already in this group. Remove ${ph.name} instead.` });
+    await mergeUser(userId, target.id);
+    return c.json({ linked: "account" as const, name: target.name });
+  })
+
   /** The owner removes someone. Only when that person is settled up, so no debt disappears. */
   .delete("/:id/members/:userId", async (c) => {
     const me = mustUser(c.get("user"));
@@ -465,6 +498,28 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
     if (!row) throw new HTTPException(404, { message: "Settlement not found" });
     return c.json({ settlement: await refreshSettlement(row.id) });
   });
+
+/** Moves everything a placeholder owns to a real account, then removes the placeholder. */
+export async function mergeUser(fromId: string, toId: string) {
+  const { payRequests } = schema;
+  await db.transaction(async (tx) => {
+    await tx.update(groupMembers).set({ userId: toId }).where(eq(groupMembers.userId, fromId));
+    await tx.update(expenseShares).set({ userId: toId }).where(eq(expenseShares.userId, fromId));
+    await tx.update(expenses).set({ paidBy: toId }).where(eq(expenses.paidBy, fromId));
+    await tx.update(expenses).set({ createdBy: toId }).where(eq(expenses.createdBy, fromId));
+    await tx.update(expenses).set({ updatedBy: toId }).where(eq(expenses.updatedBy, fromId));
+    await tx.update(settlements).set({ fromUserId: toId }).where(eq(settlements.fromUserId, fromId));
+    await tx.update(settlements).set({ toUserId: toId }).where(eq(settlements.toUserId, fromId));
+    await tx.update(payRequests).set({ fromUserId: toId }).where(eq(payRequests.fromUserId, fromId));
+    await tx.update(payRequests).set({ toUserId: toId }).where(eq(payRequests.toUserId, fromId));
+    await tx.update(payRequests).set({ createdBy: toId }).where(eq(payRequests.createdBy, fromId));
+    await tx.update(groups).set({ createdBy: toId }).where(eq(groups.createdBy, fromId));
+    await tx.update(groups).set({ archivedBy: toId }).where(eq(groups.archivedBy, fromId));
+    await tx.update(invites).set({ createdBy: toId }).where(eq(invites.createdBy, fromId));
+    await tx.delete(contacts).where(eq(contacts.ownerId, fromId));
+    await tx.delete(users).where(eq(users.id, fromId));
+  });
+}
 
 async function refreshSettlement(settlementId: string) {
   const [s] = await db.select().from(settlements).where(eq(settlements.id, settlementId));
