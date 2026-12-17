@@ -1,3 +1,4 @@
+import CoreMotion
 import SwiftUI
 
 /// Opening motion: on the black launch screen the pixel mark builds itself square by square,
@@ -99,67 +100,97 @@ struct IntroOverlay: View {
     }
 }
 
-/// A slow light that runs around the card's edge, plus a sweep across it every few seconds.
+/// Reads how the phone is tilted, so light on the card moves like sun on a real card.
+@MainActor @Observable
+final class Tilt {
+    static let shared = Tilt()
+    /// -1...1 each way. Falls back to a slow drift when there's no motion sensor (the Simulator).
+    var x: Double = 0
+    var y: Double = 0
+    private let motion = CMMotionManager()
+    private var users = 0
+    private var drift: Task<Void, Never>?
+
+    func start() {
+        users += 1
+        guard users == 1 else { return }
+        if motion.isDeviceMotionAvailable {
+            motion.deviceMotionUpdateInterval = 1 / 60
+            motion.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
+                guard let self, let g = m?.gravity else { return }
+                // Ease toward the new reading so the glint glides rather than jitters.
+                self.x += (max(-1, min(1, g.x * 1.6)) - self.x) * 0.12
+                self.y += (max(-1, min(1, (g.y + 0.55) * 1.6)) - self.y) * 0.12
+            }
+        } else {
+            drift = Task { @MainActor [weak self] in
+                let t0 = Date()
+                while !Task.isCancelled {
+                    let t = Date().timeIntervalSince(t0)
+                    self?.x = sin(t * 0.5) * 0.8
+                    self?.y = cos(t * 0.37) * 0.5
+                    try? await Task.sleep(for: .milliseconds(16))
+                }
+            }
+        }
+    }
+
+    func stop() {
+        users = max(0, users - 1)
+        guard users == 0 else { return }
+        motion.stopDeviceMotionUpdates()
+        drift?.cancel()
+    }
+}
+
+/// Sunlight on a glossy card: a soft glint that slides as you tilt the phone, a faint
+/// rainbow edge where the light catches, and a brighter rim on the side facing the light.
 struct CardSheen: ViewModifier {
     var radius: CGFloat = T.radius
-    @State private var sweep: CGFloat = -0.3
+    @State private var tilt = Tilt.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     func body(content: Content) -> some View {
         content
             .overlay {
                 if !reduce {
-                    // Driven by the frame clock, so it turns smoothly and never restarts or jumps.
-                    TimelineView(.animation) { tl in
-                        let deg = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 8) / 8 * 360
-                        RoundedRectangle(cornerRadius: radius, style: .continuous)
-                            .strokeBorder(
-                                AngularGradient(
-                                    stops: [
-                                        .init(color: .white.opacity(0), location: 0),
-                                        .init(color: .white.opacity(0.5), location: 0.12),
-                                        .init(color: .white.opacity(0), location: 0.26),
-                                        .init(color: .white.opacity(0), location: 0.5),
-                                        .init(color: .white.opacity(0.18), location: 0.62),
-                                        .init(color: .white.opacity(0), location: 0.76),
-                                        .init(color: .white.opacity(0), location: 1),
-                                    ],
-                                    center: .center, angle: .degrees(deg)
-                                ),
-                                lineWidth: 1
-                            )
+                    GeometryReader { geo in
+                        let w = geo.size.width, h = geo.size.height
+                        let cx = w * (0.5 + tilt.x * 0.55), cy = h * (0.35 + tilt.y * 0.6)
+                        ZStack {
+                            // The glint itself: wide, soft, faint.
+                            RadialGradient(colors: [.white.opacity(0.16), .white.opacity(0.05), .clear], center: .center, startRadius: 0, endRadius: w * 0.55)
+                                .frame(width: w * 1.1, height: w * 1.1)
+                                .position(x: cx, y: cy)
+                            // A whisper of colour around it, like a coated card.
+                            AngularGradient(colors: [Color(hex: 0x9EE7FF), Color(hex: 0xC8A8FF), Color(hex: 0xFFC6E5), Color(hex: 0xFFF1B8), Color(hex: 0xA8FFD8), Color(hex: 0x9EE7FF)], center: .center)
+                                .frame(width: w * 0.9, height: w * 0.9)
+                                .mask(RadialGradient(colors: [.clear, .black.opacity(0.5), .clear], center: .center, startRadius: w * 0.12, endRadius: w * 0.42))
+                                .opacity(0.07)
+                                .position(x: cx, y: cy)
+                        }
+                        .blendMode(.plusLighter)
                     }
+                    .mask(RoundedRectangle(cornerRadius: radius, style: .continuous))
                     .allowsHitTesting(false)
                 }
             }
             .overlay {
                 if !reduce {
-                    GeometryReader { geo in
-                        // A soft, faint glow with no hard edge, like light catching glass.
-                        LinearGradient(stops: [
-                            .init(color: .white.opacity(0), location: 0),
-                            .init(color: .white.opacity(0.03), location: 0.25),
-                            .init(color: .white.opacity(0.09), location: 0.5),
-                            .init(color: .white.opacity(0.03), location: 0.75),
-                            .init(color: .white.opacity(0), location: 1),
-                        ], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: 110, height: geo.size.height * 1.6)
-                            .rotationEffect(.degrees(20))
-                            .position(x: sweep * geo.size.width, y: geo.size.height / 2)
-                    }
-                    .mask(RoundedRectangle(cornerRadius: radius, style: .continuous))
-                    .blendMode(.plusLighter)
-                    .allowsHitTesting(false)
+                    // The rim catches the light on whichever side faces it.
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [.white.opacity(0.45), .white.opacity(0.06), .white.opacity(0.0)],
+                                startPoint: UnitPoint(x: 0.5 + tilt.x * 0.5, y: 0.0 + tilt.y * 0.3),
+                                endPoint: UnitPoint(x: 0.5 - tilt.x * 0.5, y: 1.0)
+                            ),
+                            lineWidth: 1
+                        )
+                        .allowsHitTesting(false)
                 }
             }
-            .task {
-                guard !reduce else { return }
-                try? await Task.sleep(for: .seconds(1.2))
-                while !Task.isCancelled {
-                    sweep = -0.3
-                    withAnimation(.easeInOut(duration: 3.6)) { sweep = 1.3 }
-                    try? await Task.sleep(for: .seconds(9))
-                }
-            }
+            .onAppear { tilt.start() }
+            .onDisappear { tilt.stop() }
     }
 }
