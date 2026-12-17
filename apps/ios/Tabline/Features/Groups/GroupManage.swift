@@ -301,7 +301,6 @@ struct MembersSection: View {
             }
             .card()
             .padding(.top, 12)
-            Text("Or invite with a link. Anyone with it can join for 14 days.").font(T.ui(13)).foregroundStyle(T.muted).padding(.horizontal, 4).padding(.top, 8)
             ErrorLine(message: error).padding(.top, 8)
         }
         .task {
@@ -314,12 +313,21 @@ struct MembersSection: View {
         .sheet(isPresented: $showPeople, onDismiss: addPicked) {
             PeoplePicker(selected: $picked).environment(session).presentationBackground(Color(hex: 0x060607))
         }
-        .confirmationDialog("Remove \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+        // Someone with an open balance can't be removed yet: say so, with just OK.
+        .alert(blockedTitle, isPresented: Binding(get: { removing.map { $0.balanceCents != 0 } ?? false }, set: { if !$0 { removing = nil } })) {
+            Button("OK", role: .cancel) { removing = nil }
+        } message: {
+            Text("They have an open balance of \(Money.format(abs(removing?.balanceCents ?? 0))) in this group. Once they're settled up, you can remove them.")
+        }
+        .confirmationDialog("Remove \(first(removing?.name))?", isPresented: Binding(get: { removing.map { $0.balanceCents == 0 } ?? false }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
             Button("Remove from group", role: .destructive) { if let m = removing { remove(m) } }
         } message: {
-            Text("They need to be settled up first. They can rejoin with the invite link.")
+            Text("They can rejoin with the invite link.")
         }
     }
+
+    private var blockedTitle: String { "\(first(removing?.name)) needs to settle up first" }
+    private func first(_ name: String?) -> String { name?.split(separator: " ").first.map(String.init) ?? "" }
 
     private func addPicked() {
         guard !picked.isEmpty else { return }
@@ -339,6 +347,7 @@ struct MembersSection: View {
     }
 
     private func remove(_ m: Member) {
+        removing = nil
         Task {
             do {
                 try await session.api.delete("/groups/\(groupId)/members/\(m.id)")
