@@ -71,14 +71,27 @@ export function useApi() {
   return useCallback(
     async <T,>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> => {
       const token = await getAccessToken();
-      const res = await fetch(`${config.apiUrl}${path}`, {
-        method: init.method ?? "GET",
-        headers: {
-          "content-type": "application/json",
-          ...(token ? { authorization: `Bearer ${token}` } : {}),
-        },
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      });
+      const send = () =>
+        fetch(`${config.apiUrl}${path}`, {
+          method: init.method ?? "GET",
+          headers: {
+            "content-type": "application/json",
+            ...(token ? { authorization: `Bearer ${token}` } : {}),
+          },
+          body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        });
+      let res: Response;
+      try {
+        res = await send();
+      } catch {
+        // One quiet retry covers a server restart or a network blip.
+        await new Promise((r) => setTimeout(r, 1500));
+        try {
+          res = await send();
+        } catch {
+          throw new ApiError("Can't reach Tabline right now. Check your connection and try again.", 0);
+        }
+      }
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new ApiError(data.error ?? `Request failed (${res.status})`, res.status);
       return data as T;
