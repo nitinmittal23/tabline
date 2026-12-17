@@ -266,14 +266,18 @@ struct CodeView: View {
     @State private var tries = 0
     @State private var resendIn = 30
     @State private var shake = 0.0
+    @State private var failure: String?
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             NavHeader(title: "", back: { dismiss() })
             Text(wrong ? "That code didn't work" : "Enter the code").font(T.ui(36, .medium)).kerning(-1.2).padding(.top, 20)
-            Text(wrong ? "Check the latest email and try again. \(max(0, 3 - tries)) tries left." : "Sent to \(email). It works for 10 minutes.")
+            Text(wrong ? "Check the latest email and try again." : "Sent to \(email). It works for 10 minutes.")
                 .font(T.ui(16)).foregroundStyle(wrong ? T.red : T.muted).padding(.top, 10)
+            if let failure {
+                Text(failure).font(T.ui(13)).foregroundStyle(T.muted).padding(.top, 6)
+            }
 
             ZStack {
                 TextField("", text: $code)
@@ -282,7 +286,8 @@ struct CodeView: View {
                     .onChange(of: code) { _, v in
                         let d = String(v.filter(\.isNumber).prefix(6))
                         if d != v { code = d }
-                        wrong = false
+                        // Only clear the error once they start typing a new code.
+                        if !d.isEmpty { wrong = false; failure = nil }
                         if d.count == 6 { verify() }
                     }
                 HStack(spacing: 8) {
@@ -336,6 +341,7 @@ struct CodeView: View {
             } catch {
                 tries += 1
                 wrong = true
+                failure = error.localizedDescription
                 Haptics.warning()
                 withAnimation(.default) { shake += 1 }
                 code = ""
