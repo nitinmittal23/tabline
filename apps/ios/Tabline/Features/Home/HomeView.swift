@@ -144,7 +144,7 @@ struct AllSquareView: View {
             Text("Nobody owes anybody").font(T.ui(28, .medium)).kerning(-0.6)
             Text("Your next shared bill goes here, and we will tell you exactly who pays whom.")
                 .font(T.ui(16)).foregroundStyle(T.muted).multilineTextAlignment(.center).padding(.horizontal, 20)
-            GlassButton(title: "Start a group for a trip or flat") { router.sheet = .newGroup }.padding(.top, 10)
+            GlassButton(title: "Start a group", icon: "plus") { router.sheet = .newGroup }.padding(.top, 10)
         }
         .onAppear { withAnimation(.spring(response: 0.45, dampingFraction: 0.55).delay(0.1)) { pop = true } }
     }
