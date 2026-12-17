@@ -40,7 +40,7 @@ struct AddExpenseView: View {
         let people = members.filter { included.contains($0.id) }
         switch mode {
         case .exact: return people.map { ($0.id, Money.parse(values[$0.id] ?? "") ?? 0) }
-        case .shares: return people.map { ($0.id, Int(values[$0.id] ?? "") ?? 1) }
+        case .shares: return people.map { ($0.id, Int(values[$0.id] ?? "") ?? 0) }
         default: return people.map { ($0.id, nil) }
         }
     }
@@ -412,9 +412,12 @@ struct SplitView: View {
     private var assigned: Int {
         switch mode {
         case .exact: members.reduce(0) { $0 + (Money.parse(values[$1.id] ?? "") ?? 0) }
+        case .shares: totalShares > 0 ? amount : 0
         default: amount
         }
     }
+
+    private var totalShares: Int { members.reduce(0) { $0 + (Int(values[$1.id] ?? "") ?? 0) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -432,13 +435,17 @@ struct SplitView: View {
                     SegmentMeter(total: 10, filled: amount > 0 ? min(10, Int((Double(assigned) / Double(amount) * 10).rounded())) : 0, color: assigned == amount ? T.green : T.red)
                 }
                 let gap = amount - assigned
-                if gap == 0 {
+                if mode == .shares && totalShares == 0 {
+                    Text("Give each person a number of shares").font(T.ui(14)).foregroundStyle(T.muted)
+                } else if mode == .shares {
+                    Text("\(totalShares) \(totalShares == 1 ? "share" : "shares") in total, \(Money.format(amount / max(totalShares, 1))) each").font(T.ui(14)).foregroundStyle(T.green)
+                } else if gap == 0 {
                     Text("All of it is assigned").font(T.ui(14)).foregroundStyle(T.green)
                 } else {
                     HStack {
                         Text(gap > 0 ? "\(Money.format(gap)) still to assign" : "\(Money.format(-gap)) too much").font(T.ui(14)).foregroundStyle(T.red)
                         Spacer()
-                        if let last = members.last {
+                        if mode == .exact, assigned > 0, let last = members.last {
                             Button("Give it to \(last.id == myId ? "you" : (last.name.split(separator: " ").first.map(String.init) ?? ""))") {
                                 let cur = Money.parse(values[last.id] ?? "") ?? 0
                                 values[last.id] = Money.typed(max(0, cur + gap))
@@ -468,10 +475,14 @@ struct SplitView: View {
                                 .background(RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.06)))
                                 .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.1)))
                             case .shares:
-                                Stepper(value: Binding(get: { Int(values[m.id] ?? "") ?? 1 }, set: { values[m.id] = String($0) }), in: 0...99) {
-                                    Text("\(Int(values[m.id] ?? "") ?? 1)").font(T.num(16)).frame(maxWidth: .infinity, alignment: .trailing)
+                                HStack(spacing: 6) {
+                                    if let share = sharePreview(m.id) { MoneyText(cents: share, size: 13, color: T.muted) }
+                                    TextField("0", text: Binding(get: { values[m.id] ?? "" }, set: { values[m.id] = String($0.filter(\.isNumber).prefix(2)) }))
+                                        .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                                        .font(T.num(16)).padding(.horizontal, 12).frame(width: 72, height: 44)
+                                        .background(RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.06)))
+                                        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.1)))
                                 }
-                                .frame(width: 150)
                             default:
                                 MoneyText(cents: amount > 0 && !members.isEmpty ? (Splits.byWeights(amount, members.map { ($0.id, 1) })[m.id] ?? 0) : 0, color: T.muted)
                             }
@@ -486,21 +497,14 @@ struct SplitView: View {
         }
         .padding(.horizontal, 16).padding(.top, 16)
         .screen()
-        .onAppear {
-            tab = mode == .exact ? "Amounts" : mode == .shares ? "Shares" : "Equally"
-            if mode == .exact && members.allSatisfy({ values[$0.id] == nil }) && amount > 0 {
-                let even = Splits.byWeights(amount, members.map { ($0.id, 1) })
-                for m in members { values[m.id] = Money.typed(even[m.id] ?? 0) }
-            }
-        }
-        .onChange(of: mode) { _, m in
-            if m == .exact && amount > 0 {
-                let even = Splits.byWeights(amount, members.map { ($0.id, 1) })
-                for mm in members { values[mm.id] = Money.typed(even[mm.id] ?? 0) }
-            } else if m == .shares {
-                for mm in members where Int(values[mm.id] ?? "") == nil { values[mm.id] = "1" }
-            }
-        }
+        .onAppear { tab = mode == .exact ? "Amounts" : mode == .shares ? "Shares" : "Equally" }
+        // Amounts and Shares start empty, so nothing is assumed.
+        .onChange(of: mode) { _, _ in values = [:] }
+    }
+
+    private func sharePreview(_ id: String) -> Int? {
+        guard amount > 0, totalShares > 0, let n = Int(values[id] ?? ""), n > 0 else { return nil }
+        return Splits.byWeights(amount, members.map { ($0.id, Int(values[$0.id] ?? "") ?? 0) })[id]
     }
 
     private func binding(_ id: String) -> Binding<String> {
