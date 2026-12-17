@@ -44,6 +44,7 @@ export default function AppLayout() {
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.midnight } }}>
+      <Stack.Screen name="(tabs)" />
       <Stack.Screen name="groups/new" options={{ presentation: "modal" }} />
       <Stack.Screen name="groups/[id]/add-expense" options={{ presentation: "modal" }} />
       <Stack.Screen name="groups/[id]/settle" options={{ presentation: "fullScreenModal", animation: "fade" }} />

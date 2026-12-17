@@ -71,7 +71,29 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
       .sort((a, b) => b.lastActivityAt.getTime() - a.lastActivityAt.getTime());
     const owedToMe = list.reduce((a, g) => a + Math.max(0, g.myBalanceCents), 0);
     const iOwe = list.reduce((a, g) => a + Math.max(0, -g.myBalanceCents), 0);
-    return c.json({ groups: list, totals: { owedToMeCents: owedToMe, iOweCents: iOwe, netCents: owedToMe - iOwe } });
+
+    // Per-friend totals from each group's simplified plan: what I actually pay or get from them.
+    const friends = new Map<string, { id: string; name: string; avatarUrl: string | null; netCents: number; groupCount: number }>();
+    for (const l of ledgers.values()) {
+      for (const m of l.members) {
+        if (m.id === me.id) continue;
+        const f = friends.get(m.id) ?? { id: m.id, name: m.name, avatarUrl: m.avatarUrl, netCents: 0, groupCount: 0 };
+        f.groupCount += 1;
+        friends.set(m.id, f);
+      }
+      for (const p of l.plan) {
+        if (p.toUserId === me.id) friends.get(p.fromUserId)!.netCents += p.amountCents;
+        if (p.fromUserId === me.id) friends.get(p.toUserId)!.netCents -= p.amountCents;
+      }
+    }
+    const friendList = [...friends.values()].sort(
+      (a, b) => Math.abs(b.netCents) - Math.abs(a.netCents) || b.groupCount - a.groupCount || a.name.localeCompare(b.name),
+    );
+    return c.json({
+      groups: list,
+      friends: friendList,
+      totals: { owedToMeCents: owedToMe, iOweCents: iOwe, netCents: owedToMe - iOwe },
+    });
   })
 
   .post("/", zValidator(NewGroup), async (c) => {

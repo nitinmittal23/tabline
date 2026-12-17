@@ -21,6 +21,33 @@ export type GroupSummary = {
   lastActivityAt: string;
 };
 
+export type Friend = { id: string; name: string; avatarUrl: string | null; netCents: number; groupCount: number };
+
+export type ActivityItem =
+  | {
+      kind: "expense";
+      id: string;
+      at: string;
+      group: { id: string; name: string; symbol: string };
+      description: string;
+      category: string;
+      amountCents: number;
+      paidBy: { id: string; name: string };
+      myShareCents: number;
+      /** What this expense did to my balance: positive means I'm owed more. */
+      myEffectCents: number;
+    }
+  | {
+      kind: "payment";
+      id: string;
+      at: string;
+      group: { id: string; name: string; symbol: string };
+      amountCents: number;
+      from: { id: string; name: string };
+      to: { id: string; name: string };
+      status: "pending" | "confirmed";
+    };
+
 export type SplitMode = "equal" | "exact" | "percent" | "shares" | "adjust";
 
 export type GroupDetail = {

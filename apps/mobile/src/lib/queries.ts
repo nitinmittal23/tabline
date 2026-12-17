@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useApi, type GroupDetail, type GroupSummary, type InvitePreview, type SavedPerson, type SplitMode, type User } from "./api";
+import { useApi, type ActivityItem, type Friend, type GroupDetail, type GroupSummary, type InvitePreview, type SavedPerson, type SplitMode, type User } from "./api";
 
 export const keys = {
   me: ["me"] as const,
@@ -7,6 +7,7 @@ export const keys = {
   group: (id: string) => ["group", id] as const,
   invite: (token: string) => ["invite", token] as const,
   people: ["people"] as const,
+  activity: ["activity"] as const,
 };
 
 export function useMe(enabled = true) {
@@ -29,7 +30,7 @@ export function useGroups() {
   return useQuery({
     queryKey: keys.groups,
     queryFn: () =>
-      api<{ groups: GroupSummary[]; totals: { owedToMeCents: number; iOweCents: number; netCents: number } }>("/groups"),
+      api<{ groups: GroupSummary[]; friends: Friend[]; totals: { owedToMeCents: number; iOweCents: number; netCents: number } }>("/groups"),
   });
 }
 
@@ -83,6 +84,7 @@ function useInvalidateGroup(groupId: string) {
   return () => {
     qc.invalidateQueries({ queryKey: keys.group(groupId) });
     qc.invalidateQueries({ queryKey: keys.groups });
+    qc.invalidateQueries({ queryKey: keys.activity });
   };
 }
 
@@ -173,3 +175,8 @@ export const useLeaveGroup = (groupId: string) =>
 
 export const useDeleteGroup = (groupId: string) =>
   useGroupMutation(groupId, (api, _: void) => api(`/groups/${groupId}`, { method: "DELETE" }));
+
+export function useActivity() {
+  const api = useApi();
+  return useQuery({ queryKey: keys.activity, queryFn: () => api<{ items: ActivityItem[] }>("/activity") });
+}

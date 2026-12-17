@@ -10,7 +10,7 @@ import { Avatar, AvatarStack } from "@/components/Avatar";
 import { Glass } from "@/components/Glass";
 import { Money } from "@/components/Money";
 import { PillButton } from "@/components/PillButton";
-import { NavBar, Screen, SectionTitle } from "@/components/ui";
+import { Screen, SectionTitle } from "@/components/ui";
 import { chain } from "@/lib/config";
 import { pickProfilePhoto } from "@/lib/people";
 import { usePeople, useMe, useSaveMe } from "@/lib/queries";
@@ -18,7 +18,7 @@ import { useSyncContacts } from "@/lib/useSyncContacts";
 import { useUsdcBalance, useWallet } from "@/lib/wallet";
 import { colors, type as t } from "@/theme";
 
-export default function Profile() {
+export default function Account() {
   const { logout } = usePrivy();
   const qc = useQueryClient();
   const me = useMe();
@@ -66,7 +66,7 @@ export default function Profile() {
 
   return (
     <Screen>
-      <NavBar title="Profile" />
+      <Text style={[t.title, { color: colors.text, marginTop: 8 }]}>Account</Text>
       <View style={{ alignItems: "center", gap: 8, marginVertical: 16 }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Change profile photo" onPress={changePhoto}>
           <Avatar id={user?.id ?? "me"} name={user?.name ?? "?"} uri={user?.avatarUrl} size={96} />
@@ -179,6 +179,8 @@ export default function Profile() {
           router.replace("/sign-in");
         }}
       />
+      {/* Room for the tab bar. */}
+      <View style={{ height: 80 }} />
     </Screen>
   );
 }
