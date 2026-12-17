@@ -48,7 +48,7 @@ struct HomeView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            LogoMark(size: 30)
+            LogoMark(size: 34)
             Text("Tabline").font(T.ui(24, .medium)).kerning(-0.3)
             Spacer()
             CircleButton(icon: "bell", label: "Activity") { router.push(.activity) }

@@ -155,7 +155,7 @@ struct PayFlow: View {
     private var paid: some View {
         VStack(spacing: 0) {
             HStack {
-                LogoMark(size: 30)
+                LogoMark(size: 34)
                 Text("Tabline").font(T.ui(24, .medium))
                 Spacer()
                 Chip(text: "Paid")

@@ -1,27 +1,21 @@
 import SwiftUI
 
-/// The Linked T, in the new monochrome style: two interlocking links and three ledger dots.
+/// The new Tabline mark: 13 pixels stepping down a 17 x 11 grid, as in the redesign.
 struct LogoMark: View {
-    var size: CGFloat = 28
+    /// Width in points; height follows the 17:11 grid.
+    var size: CGFloat = 34
+    var color: Color = T.text
+
+    static let cells: [(Int, Int)] = [(0, 0), (2, 2), (4, 2), (6, 4), (8, 4), (10, 6), (12, 6), (14, 8), (4, 0), (8, 2), (12, 4), (10, 8), (6, 6)]
+
     var body: some View {
         Canvas { ctx, s in
-            let u = s.width / 100
-            let link = CGSize(width: 50 * u, height: 26 * u)
-            let lw = 9 * u
-            let left = Path(roundedRect: CGRect(x: 6 * u, y: 14 * u, width: link.width, height: link.height), cornerRadius: link.height / 2)
-            let right = Path(roundedRect: CGRect(x: 44 * u, y: 14 * u, width: link.width, height: link.height), cornerRadius: link.height / 2)
-            ctx.stroke(right, with: .color(.white.opacity(0.55)), lineWidth: lw)
-            ctx.stroke(left, with: .color(.white), lineWidth: lw)
-            // Re-draw the right link over the lower crossing so they interlock.
-            var clip = ctx
-            clip.clip(to: Path(CGRect(x: 44 * u, y: 27 * u, width: 14 * u, height: 20 * u)))
-            clip.stroke(right, with: .color(.white.opacity(0.55)), lineWidth: lw)
-            for (i, r) in [5.5, 4.5, 3.6].enumerated() {
-                let y = (54 + Double(i) * 15) * u
-                ctx.fill(Path(ellipseIn: CGRect(x: 50 * u - r * u, y: y - r * u, width: 2 * r * u, height: 2 * r * u)), with: .color(.white.opacity(1 - Double(i) * 0.3)))
+            let u = s.width / 17
+            for (x, y) in Self.cells {
+                ctx.fill(Path(CGRect(x: CGFloat(x) * u, y: CGFloat(y) * u, width: 2 * u, height: 2 * u)), with: .color(color))
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: size, height: size * 11 / 17)
         .accessibilityHidden(true)
     }
 }

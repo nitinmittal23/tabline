@@ -36,7 +36,7 @@ struct WelcomeView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                LogoMark(size: 30)
+                LogoMark(size: 34)
                 Text("Tabline").font(T.ui(24, .medium))
                 Spacer()
                 Button("Sign in", action: signIn).font(T.ui(15)).foregroundStyle(T.muted).frame(height: 44)
@@ -366,7 +366,7 @@ struct ProfileSetupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) { LogoMark(size: 30); Text("Tabline").font(T.ui(24, .medium)) }.frame(height: 48)
+            HStack(spacing: 12) { LogoMark(size: 34); Text("Tabline").font(T.ui(24, .medium)) }.frame(height: 48)
             VStack(alignment: .leading, spacing: 0) {
                 StepRow(title: "Account made", done: true)
                 StepRow(title: "Wallet ready", done: session.walletAddress != nil)

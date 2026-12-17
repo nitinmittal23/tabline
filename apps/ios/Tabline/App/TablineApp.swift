@@ -38,7 +38,7 @@ struct RootView: View {
 struct LaunchView: View {
     @State private var on = false
     var body: some View {
-        LogoMark(size: 84)
+        LogoMark(size: 96)
             .scaleEffect(on ? 1 : 0.92)
             .opacity(on ? 1 : 0.6)
             .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { on = true } }
