@@ -54,6 +54,7 @@ struct ActivityRow: View {
             switch item.kind {
             case "expense": if let g = item.group { router.push(.expense(group: g.id, expense: item.id)) }
             case "card": router.push(.purchase(item.id))
+            case "transfer": if let h = item.txHash, let u = URL(string: "\(Config.explorer)/tx/\(h)") { UIApplication.shared.open(u) }
             default: if let g = item.group { router.push(.group(g.id)) }
             }
         } label: {
@@ -79,6 +80,7 @@ struct ActivityRow: View {
         switch item.kind {
         case "expense": CategoryIcon.symbol(item.category ?? "")
         case "card": "creditcard.fill"
+        case "transfer": "arrow.up.right"
         default: "arrow.left.arrow.right"
         }
     }
@@ -90,7 +92,7 @@ struct ActivityRow: View {
 
     private func title(_ myId: String?) -> String {
         if item.kind == "expense" { return item.description ?? "Expense" }
-        if item.kind == "card" { return item.description ?? "Card purchase" }
+        if item.kind == "card" || item.kind == "transfer" { return item.description ?? "Card purchase" }
         let to = item.to?.id == myId ? "you" : who(item.to, myId)
         return "\(who(item.from, myId)) paid \(to)"
     }
@@ -98,6 +100,7 @@ struct ActivityRow: View {
     private func subtitle(_ myId: String?) -> String {
         let when = compact ? ", \(item.at.relativeDay)" : ""
         let groupName = item.group?.name ?? ""
+        if item.kind == "transfer" { return "From your balance\(when)" }
         if item.kind == "card" {
             if item.status == "declined" { return "Card, declined" }
             if item.group != nil { return "Card, split in \(groupName)\(when)" }
@@ -111,7 +114,9 @@ struct ActivityRow: View {
     }
 
     @ViewBuilder private func amount(_ myId: String?) -> some View {
-        if item.kind == "card" {
+        if item.kind == "transfer" {
+            MoneyText(cents: -item.amountCents, size: 15, color: T.text2)
+        } else if item.kind == "card" {
             MoneyText(cents: item.amountCents, size: 15, color: item.status == "declined" ? T.muted : T.text2)
         } else if item.kind == "payment" {
             let toMe = item.to?.id == myId

@@ -43,6 +43,13 @@
       "when": 1797526563048,
       "tag": "0005_cards",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797528623212,
+      "tag": "0006_wallet_transfers",
+      "breakpoints": true
     }
   ]
 }

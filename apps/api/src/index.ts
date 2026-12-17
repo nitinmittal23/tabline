@@ -6,6 +6,7 @@ import { logger } from "hono/logger";
 import { env } from "./env.js";
 import { activityRoutes } from "./routes/activity.js";
 import { cardRoutes } from "./routes/cards.js";
+import { walletRoutes } from "./routes/wallet.js";
 import { contactRoutes } from "./routes/contacts.js";
 import { groupRoutes } from "./routes/groups.js";
 import { inviteRoutes } from "./routes/invites.js";
@@ -20,6 +21,7 @@ const app = new Hono()
   .route("/contacts", contactRoutes)
   .route("/activity", activityRoutes)
   .route("/cards", cardRoutes)
+  .route("/wallet", walletRoutes)
   .route("/pay-requests", payRequestRoutes)
   .route("/pay", payRoutes)
   .route("/groups", groupRoutes)

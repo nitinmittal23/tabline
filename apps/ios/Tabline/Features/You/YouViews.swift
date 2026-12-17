@@ -176,7 +176,7 @@ struct BalanceView: View {
 
     var body: some View {
         let myId = session.me?.id
-        let moves = session.activity.filter { $0.kind == "payment" && ($0.from?.id == myId || $0.to?.id == myId) }
+        let moves = session.activity.filter { ($0.kind == "payment" && ($0.from?.id == myId || $0.to?.id == myId)) || $0.kind == "transfer" || $0.kind == "card" }
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 NavHeader(title: "Balance", back: { router.pop() })
@@ -189,11 +189,13 @@ struct BalanceView: View {
                 .padding(.top, 8)
                 .rise()
 
+                PrimaryButton(title: "Add money", icon: "plus") { router.sheet = .addMoney }
+                    .padding(.top, 14)
                 HStack(spacing: 10) {
-                    PrimaryButton(title: "Add money", icon: "plus") { router.sheet = .addMoney }
-                    GlassButton(title: "Cash out", height: 56) { cashOut = true }
+                    GlassButton(title: "Send", icon: "arrow.up.right", height: 52) { router.sheet = .send }
+                    GlassButton(title: "Cash out", icon: "building.columns", height: 52) { cashOut = true }
                 }
-                .padding(.top, 14)
+                .padding(.top, 10)
 
                 if !moves.isEmpty {
                     SectionLabel(title: "Recent")

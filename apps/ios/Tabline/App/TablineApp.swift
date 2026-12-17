@@ -109,6 +109,7 @@ enum Sheet: Identifiable {
     case addMoney
     case getCard
     case splitPurchase(CardTxn)
+    case send
     var id: String {
         switch self {
         case .addExpense(let g, let e): "add-\(g ?? "")-\(e?.id ?? "")"
@@ -117,6 +118,7 @@ enum Sheet: Identifiable {
         case .nudge(let f): "nudge-\(f.id)"
         case .addMoney: "add-money"
         case .getCard: "get-card"
+        case .send: "send"
         case .splitPurchase(let t): "split-\(t.id)"
         }
     }
@@ -206,6 +208,7 @@ struct MainView: View {
                 case .nudge(let f): NudgeView(friend: f)
                 case .addMoney: AddMoneyView()
                 case .getCard: GetCardView()
+                case .send: SendMoneyView()
                 case .splitPurchase(let t): AddExpenseView(groupId: nil, editing: nil, fromPurchase: t)
                 }
             }

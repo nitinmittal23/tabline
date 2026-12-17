@@ -4,7 +4,7 @@ import { db, schema } from "../db/index.js";
 import { mustUser, requireAuth, type AuthVars } from "../lib/auth.js";
 import { loadLedgers } from "../lib/ledger.js";
 
-const { groupMembers, cardTransactions, groups } = schema;
+const { groupMembers, cardTransactions, groups, walletTransfers } = schema;
 
 /** Recent expenses and payments across every group I'm in, newest first. */
 export const activityRoutes = new Hono<{ Variables: AuthVars }>().use(requireAuth).get("/", async (c) => {
@@ -63,6 +63,19 @@ export const activityRoutes = new Hono<{ Variables: AuthVars }>().use(requireAut
       status: t.status,
       expenseId: t.expenseId,
       dismissed: !!t.dismissedAt,
+    });
+  }
+  // Money I sent out of Tabline to other addresses.
+  for (const t of await db.select().from(walletTransfers).where(eq(walletTransfers.userId, me.id))) {
+    items.push({
+      kind: "transfer" as const,
+      id: t.id,
+      at: t.createdAt,
+      group: null,
+      description: `Sent to ${t.toAddress.slice(0, 6)}…${t.toAddress.slice(-4)}`,
+      amountCents: t.amountCents,
+      status: "confirmed",
+      txHash: t.txHash,
     });
   }
   items.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());

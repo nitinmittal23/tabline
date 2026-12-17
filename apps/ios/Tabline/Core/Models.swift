@@ -131,6 +131,7 @@ struct ActivityItem: Codable, Identifiable, Hashable {
     let status: String?
     let expenseId: String?
     let dismissed: Bool?
+    var txHash: String? = nil
 }
 
 struct SavedPerson: Codable, Hashable, Identifiable {

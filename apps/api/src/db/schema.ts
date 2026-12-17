@@ -172,6 +172,20 @@ export const cardTransactions = pgTable(
   (t) => [index("card_txn_user_idx").on(t.userId)],
 );
 
+/** USDC sent from someone's Tabline wallet to any outside address. */
+export const walletTransfers = pgTable(
+  "wallet_transfers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    toAddress: text("to_address").notNull(),
+    amountCents: integer("amount_cents").notNull(),
+    txHash: text("tx_hash").notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("wallet_transfers_user_idx").on(t.userId)],
+);
+
 export const expensesRelations = relations(expenses, ({ many }) => ({ shares: many(expenseShares) }));
 export const expenseSharesRelations = relations(expenseShares, ({ one }) => ({
   expense: one(expenses, { fields: [expenseShares.expenseId], references: [expenses.id] }),
