@@ -54,7 +54,7 @@ struct YouView: View {
                 .padding(.top, 12)
                 .rise(0.1)
 
-                Text("Tabline 2.0").font(T.ui(13)).foregroundStyle(T.muted).frame(maxWidth: .infinity).padding(.top, 24)
+                Text("Tabline \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0")").font(T.ui(13)).foregroundStyle(T.muted).frame(maxWidth: .infinity).padding(.top, 24)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 120)
