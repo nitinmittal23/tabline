@@ -1,11 +1,11 @@
 import { useLoginWithEmail, useLoginWithOAuth, usePrivy } from "@privy-io/expo";
 import * as AppleAuthentication from "expo-apple-authentication";
 import { Redirect, useLocalSearchParams } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { Glass } from "@/components/Glass";
 import { PillButton } from "@/components/PillButton";
+import { TablineMark } from "@/components/TablineMark";
 import { ErrorText, Field, Screen } from "@/components/ui";
 import { colors, type as t } from "@/theme";
 
@@ -74,9 +74,7 @@ export default function SignIn() {
     >
       <View style={styles.hero}>
         <View style={styles.logo}>
-          <LinearGradient colors={colors.irisGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-          <LinearGradient colors={["rgba(255,255,255,0.5)", "rgba(255,255,255,0)"]} style={styles.logoSheen} />
-          <Text style={styles.logoMark}>T</Text>
+          <TablineMark size={104} />
         </View>
         <Text style={[t.hero, { color: colors.text, fontSize: 44 }]}>Tabline</Text>
         <Text style={[t.body, { color: colors.textSecondary, textAlign: "center", maxWidth: 300 }]}>
@@ -119,8 +117,6 @@ export default function SignIn() {
 
 const styles = StyleSheet.create({
   hero: { alignItems: "center", gap: 12, marginTop: 72 },
-  logo: { width: 84, height: 84, borderRadius: 26, overflow: "hidden", alignItems: "center", justifyContent: "center", marginBottom: 8 },
-  logoSheen: { position: "absolute", top: 0, left: 0, right: 0, height: 42 },
-  logoMark: { color: "#fff", fontSize: 44, fontWeight: "800", letterSpacing: -2 },
+  logo: { marginBottom: 8 },
   fine: { color: colors.textTertiary, fontSize: 13, textAlign: "center", marginTop: 14 },
 });
