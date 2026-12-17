@@ -86,7 +86,7 @@ export default function NewGroup() {
           <PillButton title="Add people" icon="person.crop.circle.badge.plus" variant="glass" size="md" style={{ marginTop: 12 }} onPress={() => router.push("/people")} />
         </Glass>
       ) : (
-        <Glass style={{ paddingVertical: 4 }}>
+        <Glass contentStyle={{ paddingVertical: 6 }}>
           {all.length > SHOWN && (
             <View style={{ paddingTop: 10, paddingBottom: 4 }}>
               <Field label="Search people" placeholder="Name or email" value={query} onChangeText={setQuery} autoCapitalize="none" />

@@ -17,15 +17,19 @@ export function Glass({
   padded = true,
   tint,
   rounded = radius.lg,
+  contentStyle,
 }: {
   children?: ReactNode;
+  /** Outer card: margins, size. */
   style?: StyleProp<ViewStyle>;
+  /** Inner layout: gap, alignment, padding overrides. */
+  contentStyle?: StyleProp<ViewStyle>;
   padded?: boolean;
   tint?: string;
   rounded?: number;
 }) {
   const shape: ViewStyle = { borderRadius: rounded, overflow: "hidden" };
-  const inner = <View style={padded ? styles.pad : undefined}>{children}</View>;
+  const inner = <View style={[padded && styles.pad, contentStyle]}>{children}</View>;
 
   if (liquid) {
     return (
