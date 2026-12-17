@@ -163,8 +163,9 @@ struct SignInView: View {
             Spacer()
             VStack(spacing: 10) {
                 ErrorLine(message: error)
-                PrimaryButton(title: "Continue with Apple", icon: nil, leading: "apple.logo", loading: busy == "apple") { oauth(.apple, "apple") }
-                GlassButton(title: "Continue with Google", logo: AnyView(GoogleG()), loading: busy == "google") { oauth(.google, "google") }
+                // Apple sign-in needs a paid Apple developer account; it comes back once that's set up.
+                PrimaryButton(title: "Continue with Google", icon: nil, loading: busy == "google") { oauth(.google, "google") }
+                    .overlay(alignment: .leading) { GoogleG(size: 20).padding(.leading, 22).allowsHitTesting(false) }
                 GlassButton(title: "Use email instead") { path.append(.email) }
                 Text("No passwords, no wallet setup. We handle the money side.")
                     .font(T.ui(13)).foregroundStyle(T.muted).frame(maxWidth: .infinity).padding(.top, 6)

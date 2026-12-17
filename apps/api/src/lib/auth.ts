@@ -1,4 +1,4 @@
-import { verifyAccessToken } from "@privy-io/node";
+import { createRemoteJWKSet, jwtVerify } from "jose";
 import { eq } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import { HTTPException } from "hono/http-exception";
@@ -13,18 +13,18 @@ export type AuthVars = {
   user: typeof schema.users.$inferSelect | null;
 };
 
+/** Privy's published signing keys for this app, fetched and cached; follows key rotation by itself. */
+const jwks = createRemoteJWKSet(new URL(`https://auth.privy.io/api/v1/apps/${env.PRIVY_APP_ID}/jwks.json`));
+
 export const requireAuth = createMiddleware<{ Variables: AuthVars }>(async (c, next) => {
   const header = c.req.header("authorization") ?? "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : null;
   if (!token) throw new HTTPException(401, { message: "Missing access token" });
   let privyId: string;
   try {
-    const claims = await verifyAccessToken({
-      access_token: token,
-      app_id: env.PRIVY_APP_ID,
-      verification_key: env.PRIVY_VERIFICATION_KEY,
-    });
-    privyId = claims.user_id;
+    const { payload } = await jwtVerify(token, jwks, { issuer: "privy.io", audience: env.PRIVY_APP_ID });
+    if (!payload.sub) throw new Error("No subject");
+    privyId = payload.sub;
   } catch {
     throw new HTTPException(401, { message: "Invalid access token" });
   }

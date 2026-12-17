@@ -7,7 +7,7 @@ const Env = z.object({
   /** Privy app secret, used server-side to confirm a wallet really belongs to the signed-in user. */
   PRIVY_APP_SECRET: z.string().min(1),
   /** The verification key (PEM) from the Privy dashboard, under App settings → Basics. */
-  PRIVY_VERIFICATION_KEY: z.string().min(1).transform((k) => k.replace(/\\n/g, "\n")),
+  PRIVY_VERIFICATION_KEY: z.string().optional(),
   /** "base" for mainnet, "base-sepolia" while testing. Must match the app. */
   CHAIN: z.enum(["base", "base-sepolia"]).default("base-sepolia"),
   RPC_URL: z.preprocess((v) => (v === "" ? undefined : v), z.string().url().optional()),

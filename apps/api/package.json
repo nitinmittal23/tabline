@@ -13,6 +13,7 @@
   "dependencies": {
     "@hono/node-server": "^2.1.13",
     "@privy-io/node": "^0.43.0",
+    "jose": "^4.15.9",
     "@tabline/core": "*",
     "@x402/core": "^2.34.0",
     "@x402/evm": "^2.34.0",
