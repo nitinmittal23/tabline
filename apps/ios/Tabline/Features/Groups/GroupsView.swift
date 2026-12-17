@@ -11,14 +11,28 @@ struct GroupsView: View {
                 HStack {
                     Text("Groups").font(T.ui(24, .medium))
                     Spacer()
-                    CircleButton(icon: "plus", label: "New group") { router.sheet = .newGroup }
+                    // A labelled button, so it isn't confused with the round + for expenses.
+                    if !(session.home?.groups.isEmpty ?? true) {
+                        Button { router.sheet = .newGroup } label: {
+                            Label("New group", systemImage: "plus").font(T.ui(14, .semibold)).foregroundStyle(T.text)
+                                .padding(.horizontal, 14).frame(height: 36).glassPill()
+                        }
+                        .buttonStyle(PressStyle())
+                    }
                 }
                 .frame(height: 48)
 
                 if let home = session.home {
+                    let archived = home.archived ?? []
                     if home.groups.isEmpty {
-                        EmptyState(icon: "person.3", title: "No groups yet", text: "Make one for a trip, a flat or a couple. Everyone sees the same numbers.")
-                        PrimaryButton(title: "New group") { router.sheet = .newGroup }
+                        EmptyState(
+                            icon: "person.3",
+                            title: archived.isEmpty ? "No groups yet" : "No active groups",
+                            text: archived.isEmpty
+                                ? "Make one for a trip, a flat or a couple. Everyone sees the same numbers."
+                                : "Start a new one, or bring back an archived group below."
+                        )
+                        PrimaryButton(title: "New group", icon: "plus") { router.sheet = .newGroup }
                     } else {
                         VStack(spacing: 0) {
                             ForEach(Array(home.groups.enumerated()), id: \.element.id) { i, g in GroupRow(group: g).rise(0.05 + Double(i) * 0.05) }
@@ -26,15 +40,21 @@ struct GroupsView: View {
                         .card(padding: 4)
                         .padding(.top, 14)
                     }
-                    if let archived = home.archived, !archived.isEmpty {
+                    if !archived.isEmpty {
                         Button { router.push(.archived) } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "archivebox")
-                                Text("Archived groups, \(archived.count)")
+                            HStack(spacing: 12) {
+                                Image(systemName: "archivebox").font(.system(size: 16)).foregroundStyle(T.text2)
+                                    .frame(width: 40, height: 40).background(Circle().fill(.white.opacity(0.08)))
+                                Text("Archived groups").font(T.ui(16))
+                                Spacer()
+                                Text("\(archived.count)").font(T.num(15)).foregroundStyle(T.muted)
+                                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(T.muted)
                             }
-                            .font(T.ui(15)).foregroundStyle(T.muted).frame(maxWidth: .infinity, minHeight: 44)
+                            .padding(.horizontal, 12).padding(.vertical, 8).contentShape(Rectangle())
                         }
-                        .padding(.top, 12)
+                        .buttonStyle(PressStyle())
+                        .card(padding: 4)
+                        .padding(.top, home.groups.isEmpty ? 24 : 12)
                     }
                 } else {
                     HomeSkeleton().padding(.top, 14)

@@ -247,6 +247,7 @@ extension View {
 /// Floating pill with Home, Groups and You, plus the round add button.
 struct TabBar: View {
     @Environment(Router.self) private var router
+    @Environment(Session.self) private var session
 
     var body: some View {
         HStack(spacing: 10) {
@@ -261,7 +262,10 @@ struct TabBar: View {
 
             Button {
                 Haptics.tap()
-                router.sheet = .addExpense(groupId: currentGroup, editing: nil)
+                // No groups yet: an expense needs one, so start there.
+                if session.home?.groups.isEmpty ?? false { router.sheet = .newGroup } else {
+                    router.sheet = .addExpense(groupId: currentGroup, editing: nil)
+                }
             } label: {
                 Image(systemName: "plus").font(.system(size: 24, weight: .medium)).foregroundStyle(T.text)
                     .frame(width: 64, height: 64)
