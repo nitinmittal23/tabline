@@ -148,3 +148,28 @@ struct NewExpense: Codable {
     let splitMode: SplitMode
     let splits: [Split]
 }
+
+struct Card: Codable, Hashable {
+    let id: String
+    let provider: String
+    let last4: String
+    let expMonth: Int
+    let expYear: Int
+    let status: String
+    var frozen: Bool { status == "frozen" }
+    var isSandbox: Bool { provider == "demo" }
+}
+
+struct CardTxn: Codable, Identifiable, Hashable {
+    let id: String
+    let amountCents: Int
+    let merchant: String
+    let category: String
+    let status: String
+    let expenseId: String?
+    let groupId: String?
+    let dismissedAt: Date?
+    let createdAt: Date
+    /// Posted, not split yet, and not marked as just for me.
+    var needsSplit: Bool { status == "posted" && expenseId == nil && dismissedAt == nil }
+}

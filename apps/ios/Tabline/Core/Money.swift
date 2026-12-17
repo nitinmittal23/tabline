@@ -31,11 +31,10 @@ enum Money {
         return whole * 100 + (Int(frac) ?? 0)
     }
 
-    /// 1250 → "12.5", 1200 → "12": how someone would type it.
+    /// 1250 → "12.50", 1200 → "12": how someone would type it.
     static func typed(_ cents: Int) -> String {
         let a = abs(cents)
         if a % 100 == 0 { return "\(a / 100)" }
-        if a % 10 == 0 { return "\(a / 100).\((a % 100) / 10)" }
         return "\(a / 100).\(String(format: "%02d", a % 100))"
     }
 }

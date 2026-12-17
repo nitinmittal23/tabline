@@ -36,6 +36,13 @@
       "when": 1797509258129,
       "tag": "0004_expense_edits",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797526563048,
+      "tag": "0005_cards",
+      "breakpoints": true
     }
   ]
 }

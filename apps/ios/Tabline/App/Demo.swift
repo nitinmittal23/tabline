@@ -41,6 +41,11 @@ extension Session {
             ActivityItem(kind: "expense", id: "e2", at: now.addingTimeInterval(-3 * 86400), group: .init(id: "ski", name: "Ski weekend"), description: "Lift passes", category: "fun", amountCents: 9550, paidBy: .init(id: "leo", name: "Leo Park"), myShareCents: 4775, myEffectCents: -4775, from: nil, to: nil, status: nil),
         ]
         balanceCents = 11240
+        card = Card(id: "card", provider: "demo", last4: "4289", expMonth: 12, expYear: 2029, status: "active")
+        purchases = [
+            CardTxn(id: "t1", amountCents: 1240, merchant: "Blue Bottle Coffee", category: "food", status: "posted", expenseId: nil, groupId: nil, dismissedAt: nil, createdAt: now.addingTimeInterval(-600)),
+            CardTxn(id: "t2", amountCents: 6450, merchant: "Whole Foods Market", category: "groceries", status: "posted", expenseId: "e1", groupId: "goa", dismissedAt: nil, createdAt: now.addingTimeInterval(-86400)),
+        ]
         walletAddress = me.walletAddress
     }
 }

@@ -5,6 +5,7 @@ import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
 import { env } from "./env.js";
 import { activityRoutes } from "./routes/activity.js";
+import { cardRoutes } from "./routes/cards.js";
 import { contactRoutes } from "./routes/contacts.js";
 import { groupRoutes } from "./routes/groups.js";
 import { inviteRoutes } from "./routes/invites.js";
@@ -18,6 +19,7 @@ const app = new Hono()
   .route("/me", me)
   .route("/contacts", contactRoutes)
   .route("/activity", activityRoutes)
+  .route("/cards", cardRoutes)
   .route("/pay-requests", payRequestRoutes)
   .route("/pay", payRoutes)
   .route("/groups", groupRoutes)

@@ -29,6 +29,10 @@ struct YouView: View {
                 .padding(.top, 16)
 
                 VStack(spacing: 0) {
+                    row("Card", icon: "creditcard", value: session.card.map { "•••• \($0.last4)" }, detail: session.card == nil ? "Spend your balance, split in one tap" : nil) {
+                        if session.card == nil { router.sheet = .getCard } else { router.push(.card) }
+                    }
+                    divider
                     row("Balance", icon: "dollarsign.circle", value: session.balanceCents.map { Money.format($0) }) { router.push(.balance) }
                     divider
                     row("Invite friends", icon: "person.badge.plus", detail: "Split with people already on Tabline") {

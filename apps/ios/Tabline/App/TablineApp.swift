@@ -69,6 +69,8 @@ enum Route: Hashable {
     case groupSettings(String)
     case profile
     case receipt(group: String, settlement: String)
+    case card
+    case inbox
 }
 
 /// What the floating sheets show.
@@ -78,6 +80,8 @@ enum Sheet: Identifiable {
     case pay(Payee)
     case nudge(Friend)
     case addMoney
+    case getCard
+    case splitPurchase(CardTxn)
     var id: String {
         switch self {
         case .addExpense(let g, let e): "add-\(g ?? "")-\(e?.id ?? "")"
@@ -85,6 +89,8 @@ enum Sheet: Identifiable {
         case .pay(let p): "pay-\(p.id)"
         case .nudge(let f): "nudge-\(f.id)"
         case .addMoney: "add-money"
+        case .getCard: "get-card"
+        case .splitPurchase(let t): "split-\(t.id)"
         }
     }
 }
@@ -144,6 +150,26 @@ struct MainView: View {
         .overlay(alignment: .top) {
             if let t = router.toast { Toast(text: t).padding(.top, 6).transition(.move(edge: .top).combined(with: .opacity)) }
         }
+        .overlay(alignment: .top) {
+            if let p = session.freshPurchase, router.sheet == nil {
+                PurchaseBanner(txn: p, split: {
+                    session.freshPurchase = nil
+                    router.sheet = .splitPurchase(p)
+                }, close: { withAnimation(.spring) { session.freshPurchase = nil } })
+                .padding(.top, 4)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .task(id: p.id) {
+                    Haptics.success()
+                    try? await Task.sleep(for: .seconds(7))
+                    withAnimation(.spring) { if session.freshPurchase?.id == p.id { session.freshPurchase = nil } }
+                }
+            }
+        }
+        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: session.freshPurchase)
+        .task {
+            await session.loadCard()
+            if session.card != nil { session.watchPurchases() }
+        }
         .sheet(item: $router.sheet) { sheet in
             Group {
                 switch sheet {
@@ -152,6 +178,8 @@ struct MainView: View {
                 case .pay(let p): PayFlow(payee: p)
                 case .nudge(let f): NudgeView(friend: f)
                 case .addMoney: AddMoneyView()
+                case .getCard: GetCardView()
+                case .splitPurchase(let t): AddExpenseView(groupId: nil, editing: nil, fromPurchase: t)
                 }
             }
             .environment(router)
@@ -175,6 +203,8 @@ extension View {
             case .groupSettings(let id): GroupSettingsView(groupId: id)
             case .profile: ProfileView()
             case .receipt(let g, let s): PaymentReceiptView(groupId: g, settlementId: s)
+            case .card: CardView()
+            case .inbox: InboxView()
             }
         }
     }

@@ -133,6 +133,45 @@ export const payRequests = pgTable(
   (t) => [index("pay_requests_pair_idx").on(t.groupId, t.fromUserId, t.toUserId)],
 );
 
+export const cardStatus = pgEnum("card_status", ["pending", "active", "frozen"]);
+export const cardTxnStatus = pgEnum("card_txn_status", ["pending", "posted", "declined"]);
+
+/**
+ * A user's spending card. `provider` is "demo" until Privy, Bridge and Stripe are connected,
+ * then "stripe" with the Stripe Issuing card id in providerCardId.
+ */
+export const cards = pgTable("cards", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().unique().references(() => users.id),
+  provider: text("provider").notNull().default("demo"),
+  providerCardId: text("provider_card_id"),
+  last4: text("last4").notNull(),
+  expMonth: integer("exp_month").notNull(),
+  expYear: integer("exp_year").notNull(),
+  status: cardStatus("status").notNull().default("active"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One purchase on a card. Once split, expenseId points at the expense it became. */
+export const cardTransactions = pgTable(
+  "card_transactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cardId: uuid("card_id").notNull().references(() => cards.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    providerTxnId: text("provider_txn_id").unique(),
+    amountCents: integer("amount_cents").notNull(),
+    merchant: text("merchant").notNull(),
+    category: text("category").notNull().default("general"),
+    status: cardTxnStatus("status").notNull().default("posted"),
+    expenseId: uuid("expense_id").references(() => expenses.id),
+    groupId: uuid("group_id").references(() => groups.id),
+    dismissedAt: timestamp("dismissed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("card_txn_user_idx").on(t.userId)],
+);
+
 export const expensesRelations = relations(expenses, ({ many }) => ({ shares: many(expenseShares) }));
 export const expenseSharesRelations = relations(expenseShares, ({ one }) => ({
   expense: one(expenses, { fields: [expenseShares.expenseId], references: [expenses.id] }),

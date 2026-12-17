@@ -185,7 +185,9 @@ struct SignInView: View {
                 _ = try await session.privy.oAuth.login(with: provider, appUrlScheme: Config.urlScheme)
             } catch {
                 let msg = error.localizedDescription
-                if !msg.lowercased().contains("cancel") { self.error = friendly(msg) }
+                // Closing the Google sheet (WebAuthenticationSession error 1) is a cancel, not a failure.
+                let cancelled = msg.lowercased().contains("cancel") || msg.contains("WebAuthenticationSession error 1")
+                if !cancelled { self.error = friendly(msg) }
             }
         }
     }

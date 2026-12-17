@@ -17,6 +17,13 @@ final class Session {
     var people: [SavedPerson] = []
     var balanceCents: Int?
     var lastError: String?
+    var card: Card?
+    var cardLoaded = false
+    var purchases: [CardTxn] = []
+    /// The newest purchase we haven't shown a banner for yet.
+    var freshPurchase: CardTxn?
+    @ObservationIgnored private var seenPurchases: Set<String> = []
+    @ObservationIgnored private var watching: Task<Void, Never>?
 
     let privy: Privy
     @ObservationIgnored private var authTask: Task<Void, Never>?
@@ -145,6 +152,48 @@ final class Session {
         groups[id] = g
         return g
     }
+
+    // MARK: Card
+
+    func loadCard() async {
+        if demo { cardLoaded = true; return }
+
+        struct R: Decodable { let card: Card? }
+        if let r: R = try? await api.get("/cards/me") { card = r.card }
+        cardLoaded = true
+        await loadPurchases(announce: false)
+    }
+
+    func loadPurchases(announce: Bool = true) async {
+        #if DEBUG
+        if demo, announce {
+            // Sample data: a new coffee shows up so the banner can be seen.
+            if !seenPurchases.contains("t1") { seenPurchases.insert("t1"); freshPurchase = purchases.first }
+            return
+        }
+        #endif
+        guard card != nil, !demo else { return }
+        struct R: Decodable { let transactions: [CardTxn] }
+        guard let r: R = try? await api.get("/cards/transactions") else { return }
+        let new = r.transactions.filter { !seenPurchases.contains($0.id) }
+        seenPurchases.formUnion(r.transactions.map(\.id))
+        purchases = r.transactions
+        if announce, let latest = new.first { freshPurchase = latest }
+    }
+
+    /// While the app is open, check for new card purchases every few seconds.
+    /// (Lock-screen alerts need push notifications, which need the paid Apple account.)
+    func watchPurchases() {
+        watching?.cancel()
+        watching = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(4))
+                await self?.loadPurchases()
+            }
+        }
+    }
+
+    func stopWatching() { watching?.cancel() }
 
     func refreshBalance() async {
         if demo { return }

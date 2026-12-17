@@ -53,7 +53,7 @@ struct HomeView: View {
             LogoMark(size: 34).introLogoSlot()
             Text("Tabline").font(T.ui(24, .medium)).kerning(-0.3)
             Spacer()
-            CircleButton(icon: "bell", label: "Activity") { router.push(.activity) }
+            CircleButton(icon: "bell", label: "Inbox", dot: session.purchases.contains(where: \.needsSplit)) { router.push(.inbox) }
             Button { router.tab = .you } label: {
                 Avatar(id: session.me?.id ?? "", name: session.me?.name ?? "", url: session.me?.avatarUrl, size: 44)
             }

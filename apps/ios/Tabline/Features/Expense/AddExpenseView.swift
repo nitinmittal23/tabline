@@ -8,6 +8,8 @@ struct AddExpenseView: View {
 
     @State var groupId: String?
     let editing: Expense?
+    /// A card purchase this expense is being made from.
+    var fromPurchase: CardTxn? = nil
 
     @State private var description = ""
     @State private var amountText = ""
@@ -25,9 +27,10 @@ struct AddExpenseView: View {
     @State private var showSplit = false
     @FocusState private var amountFocused: Bool
 
-    init(groupId: String?, editing: Expense?) {
+    init(groupId: String?, editing: Expense?, fromPurchase: CardTxn? = nil) {
         _groupId = State(initialValue: groupId)
         self.editing = editing
+        self.fromPurchase = fromPurchase
     }
 
     private var group: GroupDetail? { groupId.flatMap { session.groups[$0] } }
@@ -55,7 +58,7 @@ struct AddExpenseView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NavHeader(title: editing == nil ? "New expense" : "Edit expense", back: { dismiss() }) {
+            NavHeader(title: editing != nil ? "Edit expense" : fromPurchase != nil ? "Split purchase" : "New expense", back: { dismiss() }) {
                 Button { showGroups = true } label: {
                     HStack(spacing: 6) {
                         Text(group?.group.name ?? "Choose group").lineLimit(1)
@@ -280,6 +283,12 @@ struct AddExpenseView: View {
             case .equal:
                 mode = .equal
             }
+        } else if let p = fromPurchase {
+            included = Set(g?.members.map(\.id) ?? [])
+            description = p.merchant
+            amountText = Money.typed(p.amountCents)
+            category = p.category
+            paidBy = myId
         } else {
             included = Set(g?.members.map(\.id) ?? [])
             amountFocused = true
@@ -304,7 +313,13 @@ struct AddExpenseView: View {
                 if let e = editing {
                     let _: Empty = try await session.api.put("/groups/\(groupId)/expenses/\(e.id)", body)
                 } else {
-                    let _: Empty = try await session.api.post("/groups/\(groupId)/expenses", body)
+                    struct Created: Decodable { struct E: Decodable { let id: String }; let expense: E }
+                    let created: Created = try await session.api.post("/groups/\(groupId)/expenses", body)
+                    if let p = fromPurchase {
+                        struct L: Encodable { let expenseId: String; let groupId: String }
+                        let _: Empty? = try? await session.api.post("/cards/transactions/\(p.id)/link", L(expenseId: created.expense.id, groupId: groupId))
+                        await session.loadPurchases(announce: false)
+                    }
                 }
                 Haptics.success()
                 await session.afterChange(group: groupId)
