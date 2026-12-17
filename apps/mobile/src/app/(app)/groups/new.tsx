@@ -75,9 +75,18 @@ export default function NewGroup() {
         <Field label="Group name" placeholder="Ski trip, Flat 4B, Friday dinners" value={name} onChangeText={setName} autoFocus maxLength={40} />
       </Glass>
 
-      <SectionTitle right={<Text style={{ color: colors.iris, fontWeight: "600" }} onPress={() => router.push("/people")}>Manage</Text>}>
-        Members
+      <SectionTitle
+        right={
+          <Text accessibilityRole="button" style={{ color: colors.iris, fontWeight: "600", fontSize: 13 }} onPress={() => router.push("/people")}>
+            Manage people
+          </Text>
+        }
+      >
+        {picked.size ? `Add members · ${picked.size} selected` : "Add members"}
       </SectionTitle>
+      {all.length > 0 && (
+        <Text style={{ color: colors.textTertiary, fontSize: 13, marginTop: -4, marginBottom: 10 }}>Tap people to add them to this group.</Text>
+      )}
       {all.length === 0 ? (
         <Glass>
           <Text style={{ color: colors.textSecondary }}>
