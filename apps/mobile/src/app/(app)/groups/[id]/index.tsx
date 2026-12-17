@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import type { SFSymbol } from "expo-symbols";
 import { SymbolView } from "expo-symbols";
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar, AvatarStack } from "@/components/Avatar";
 import { Background } from "@/components/Background";
@@ -16,7 +16,7 @@ import { Divider, Empty, ErrorText, IconButton, NavBar, SectionTitle } from "@/c
 import type { GroupDetail } from "@/lib/api";
 import { exportGroupCsv } from "@/lib/exportGroup";
 import { groupGradient } from "@/lib/groups";
-import { useDeleteExpense, useGroup, useMe } from "@/lib/queries";
+import { useCreatePayLink, useDeleteExpense, useGroup, useMe } from "@/lib/queries";
 import { colors, type as t } from "@/theme";
 
 export default function GroupScreen() {
@@ -27,6 +27,17 @@ export default function GroupScreen() {
   const q = useGroup(id);
   const del = useDeleteExpense(id);
   const [view, setView] = useState<"activity" | "balances" | "totals">("activity");
+  const payLink = useCreatePayLink(id);
+  const requestPayment = (fromUserId: string) =>
+    payLink.mutate(fromUserId, {
+      onSuccess: ({ url, amountCents }) => {
+        const who = data?.members.find((m) => m.id === fromUserId)?.name.split(" ")[0] ?? "there";
+        Share.share({
+          message: `Hey ${who}, you owe me ${formatUsd(amountCents)} for "${data?.group.name}". Pay in USDC from any wallet, no app needed: ${url}\n(Link works once and expires in 1 hour.)`,
+        });
+      },
+      onError: (e) => Alert.alert("Couldn't create a pay link", e.message),
+    });
   const openSettings = () => router.push({ pathname: "/groups/[id]/settings", params: { id } });
 
   const data = q.data;
@@ -169,6 +180,16 @@ export default function GroupScreen() {
                           title="Pay"
                           size="sm"
                           onPress={() => router.push({ pathname: "/groups/[id]/settle", params: { id, to: p.toUserId } })}
+                        />
+                      )}
+                      {p.toUserId === myId && (
+                        <PillButton
+                          title="Request"
+                          icon="link"
+                          size="sm"
+                          variant="glass"
+                          loading={payLink.isPending && payLink.variables === p.fromUserId}
+                          onPress={() => requestPayment(p.fromUserId)}
                         />
                       )}
                     </View>

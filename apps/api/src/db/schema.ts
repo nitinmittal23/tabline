@@ -4,6 +4,7 @@ import { bigint, boolean, index, integer, pgEnum, pgTable, primaryKey, text, tim
 export const splitMode = pgEnum("split_mode", ["equal", "exact", "percent", "shares", "adjust"]);
 export const settlementStatus = pgEnum("settlement_status", ["pending", "confirmed", "failed"]);
 export const memberRole = pgEnum("member_role", ["owner", "member"]);
+export const payRequestStatus = pgEnum("pay_request_status", ["open", "paying", "paid", "cancelled"]);
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -97,11 +98,36 @@ export const settlements = pgTable(
     amountCents: integer("amount_cents").notNull(),
     chainId: integer("chain_id").notNull(),
     txHash: text("tx_hash").notNull().unique(),
+    /** Set when someone paid through a pay link from a wallet other than the debtor's own. */
+    payerAddress: text("payer_address"),
     blockNumber: bigint("block_number", { mode: "bigint" }),
     status: settlementStatus("status").notNull().default("pending"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("settlements_group_idx").on(t.groupId)],
+);
+
+/**
+ * A one-time "pay me" link for one debt in a group, paid over x402. Single use: it moves
+ * open -> paying -> paid atomically, expires after an hour, and a newer link for the same
+ * pair cancels older ones.
+ */
+export const payRequests = pgTable(
+  "pay_requests",
+  {
+    token: text("token").primaryKey(),
+    groupId: uuid("group_id").notNull().references(() => groups.id, { onDelete: "cascade" }),
+    fromUserId: uuid("from_user_id").notNull().references(() => users.id),
+    toUserId: uuid("to_user_id").notNull().references(() => users.id),
+    amountCents: integer("amount_cents").notNull(),
+    status: payRequestStatus("status").notNull().default("open"),
+    createdBy: uuid("created_by").notNull().references(() => users.id),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    settlementId: uuid("settlement_id").references(() => settlements.id),
+  },
+  (t) => [index("pay_requests_pair_idx").on(t.groupId, t.fromUserId, t.toUserId)],
 );
 
 export const expensesRelations = relations(expenses, ({ many }) => ({ shares: many(expenseShares) }));

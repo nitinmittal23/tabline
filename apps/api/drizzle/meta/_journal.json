@@ -22,6 +22,13 @@
       "when": 1797504095277,
       "tag": "0002_split_adjust",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797506146668,
+      "tag": "0003_pay_requests",
+      "breakpoints": true
     }
   ]
 }

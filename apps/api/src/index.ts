@@ -9,6 +9,7 @@ import { contactRoutes } from "./routes/contacts.js";
 import { groupRoutes } from "./routes/groups.js";
 import { inviteRoutes } from "./routes/invites.js";
 import { me } from "./routes/me.js";
+import { payRequestRoutes, payRoutes } from "./routes/pay.js";
 
 const app = new Hono()
   .use(logger())
@@ -17,6 +18,8 @@ const app = new Hono()
   .route("/me", me)
   .route("/contacts", contactRoutes)
   .route("/activity", activityRoutes)
+  .route("/pay-requests", payRequestRoutes)
+  .route("/pay", payRoutes)
   .route("/groups", groupRoutes)
   .route("/invites", inviteRoutes);
 

@@ -320,7 +320,7 @@ async function refreshSettlement(settlementId: string) {
   const [to] = await db.select().from(users).where(eq(users.id, s.toUserId));
   const result = await verifyUsdcTransfer({
     txHash: s.txHash as Hash,
-    from: from!.walletAddress!,
+    from: s.payerAddress ?? from!.walletAddress!,
     to: to!.walletAddress!,
     amountCents: s.amountCents,
   });

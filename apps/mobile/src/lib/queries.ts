@@ -180,3 +180,12 @@ export function useActivity() {
   const api = useApi();
   return useQuery({ queryKey: keys.activity, queryFn: () => api<{ items: ActivityItem[] }>("/activity") });
 }
+
+/** Creates a one-time x402 pay link for what `fromUserId` owes me in this group (replaces any older link). */
+export function useCreatePayLink(groupId: string) {
+  const api = useApi();
+  return useMutation({
+    mutationFn: (fromUserId: string) =>
+      api<{ url: string; amountCents: number; expiresAt: string }>(`/pay-requests/${groupId}/${fromUserId}`, { method: "POST" }),
+  });
+}
