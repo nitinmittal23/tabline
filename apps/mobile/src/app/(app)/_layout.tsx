@@ -36,7 +36,7 @@ export default function AppLayout() {
   }, [me.data, address, save]);
 
   if (!isReady) return <Loading />;
-  if (!user) return <Redirect href={{ pathname: "/sign-in", params: pathname !== "/" ? { next: pathname } : {} }} />;
+  if (!user) return <Redirect href={pathname !== "/" ? { pathname: "/sign-in", params: { next: pathname } } : "/intro"} />;
   if (me.isPending) return <Loading />;
   if (me.data && !me.data.user && pathname !== "/welcome") {
     return <Redirect href={{ pathname: "/welcome", params: pathname !== "/" ? { next: pathname } : {} }} />;
