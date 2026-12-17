@@ -102,7 +102,7 @@ struct IntroOverlay: View {
 /// A slow light that runs around the card's edge, plus a sweep across it every few seconds.
 struct CardSheen: ViewModifier {
     var radius: CGFloat = T.radius
-    @State private var sweep: CGFloat = -0.2
+    @State private var sweep: CGFloat = -0.3
     @Environment(\.accessibilityReduceMotion) private var reduce
 
     func body(content: Content) -> some View {
@@ -135,15 +135,15 @@ struct CardSheen: ViewModifier {
             .overlay {
                 if !reduce {
                     GeometryReader { geo in
-                        // A thin line of light: a 1.5pt bright core with a soft glow either side.
+                        // A soft, faint glow with no hard edge, like light catching glass.
                         LinearGradient(stops: [
                             .init(color: .white.opacity(0), location: 0),
-                            .init(color: .white.opacity(0.10), location: 0.35),
-                            .init(color: .white.opacity(0.42), location: 0.5),
-                            .init(color: .white.opacity(0.10), location: 0.65),
+                            .init(color: .white.opacity(0.03), location: 0.25),
+                            .init(color: .white.opacity(0.09), location: 0.5),
+                            .init(color: .white.opacity(0.03), location: 0.75),
                             .init(color: .white.opacity(0), location: 1),
                         ], startPoint: .leading, endPoint: .trailing)
-                            .frame(width: 14, height: geo.size.height * 1.6)
+                            .frame(width: 110, height: geo.size.height * 1.6)
                             .rotationEffect(.degrees(20))
                             .position(x: sweep * geo.size.width, y: geo.size.height / 2)
                     }
@@ -156,8 +156,8 @@ struct CardSheen: ViewModifier {
                 guard !reduce else { return }
                 try? await Task.sleep(for: .seconds(1.2))
                 while !Task.isCancelled {
-                    sweep = -0.2
-                    withAnimation(.easeInOut(duration: 3.2)) { sweep = 1.2 }
+                    sweep = -0.3
+                    withAnimation(.easeInOut(duration: 3.6)) { sweep = 1.3 }
                     try? await Task.sleep(for: .seconds(9))
                 }
             }
