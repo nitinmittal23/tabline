@@ -100,7 +100,7 @@ struct NewGroupView: View {
                 Haptics.success()
                 dismiss()
                 router.tab = .groups
-                router.groups = [.group(r.group.id), .members(r.group.id)]
+                router.groups = [.group(r.group.id), .groupSettings(r.group.id)]
             } catch { self.error = error.localizedDescription }
         }
     }
@@ -219,80 +219,105 @@ struct MembersView: View {
     @Environment(Session.self) private var session
     @Environment(Router.self) private var router
     let groupId: String
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                NavHeader(title: session.groups[groupId]?.group.name ?? "Members", back: { router.pop() })
+                MembersSection(groupId: groupId)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 120)
+        }
+        .screen()
+    }
+}
+
+/// 4.3 Members, adding people and the invite link. Lives inside Group settings.
+struct MembersSection: View {
+    @Environment(Session.self) private var session
+    let groupId: String
     @State private var link: String?
     @State private var copied = false
     @State private var share: ShareItem?
     @State private var showPeople = false
     @State private var picked: Set<String> = []
     @State private var error: String?
+    @State private var removing: Member?
 
     var body: some View {
         let g = session.groups[groupId]
         let myId = session.me?.id ?? ""
         let iOwn = g?.member(myId)?.role == "owner"
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                NavHeader(title: g?.group.name ?? "Members", back: { router.pop() }) {
-                    CircleButton(icon: "gearshape", label: "Group settings") { router.push(.groupSettings(groupId)) }
-                }
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Image(systemName: "link").foregroundStyle(T.muted)
-                        Text(link?.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "") ?? "Making a link…")
-                            .font(T.num(14)).lineLimit(1).truncationMode(.middle)
-                    }
-                    HStack(spacing: 10) {
-                        GlassButton(title: copied ? "Copied" : "Copy", icon: copied ? "checkmark" : "doc.on.doc", height: 44) {
-                            UIPasteboard.general.string = link
-                            copied = true
+        VStack(alignment: .leading, spacing: 0) {
+            SectionLabel(title: "Members", detail: g.map { "\($0.members.count)" })
+            VStack(spacing: 0) {
+                ForEach(g?.members ?? []) { m in
+                    HStack(spacing: 12) {
+                        Avatar(id: m.id, name: m.name, url: m.avatarUrl, size: 40)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(m.id == myId ? "You" : m.name).font(T.ui(16))
+                            Text(m.role == "owner" ? "Made the group" : m.balanceCents == 0 ? "Settled up" : "Has an open balance").font(T.ui(13)).foregroundStyle(T.muted)
                         }
-                        GlassButton(title: "Share", icon: "square.and.arrow.up", height: 44) {
-                            if let link { share = ShareItem(text: "Join \(g?.group.name ?? "my group") on Tabline: \(link)") }
-                        }
-                    }
-                }
-                .card()
-                .padding(.top, 8)
-                Text("Anyone with the link can join for 14 days.").font(T.ui(13)).foregroundStyle(T.muted).padding(.horizontal, 4).padding(.top, 8)
-
-                SectionLabel(title: "Members", detail: g.map { "\($0.members.count)" })
-                VStack(spacing: 0) {
-                    ForEach(g?.members ?? []) { m in
-                        HStack(spacing: 12) {
-                            Avatar(id: m.id, name: m.name, url: m.avatarUrl, size: 40)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(m.id == myId ? "You" : m.name).font(T.ui(16))
-                                Text(m.role == "owner" ? "Made the group" : m.balanceCents == 0 ? "Settled up" : "Has an open balance").font(T.ui(13)).foregroundStyle(T.muted)
+                        Spacer()
+                        if iOwn && m.id != myId {
+                            Button { removing = m } label: {
+                                Image(systemName: "minus.circle").font(.system(size: 20)).foregroundStyle(T.muted).frame(width: 36, height: 36)
                             }
-                            Spacer()
-                            if iOwn && m.id != myId {
-                                Menu {
-                                    Button("Remove from group", role: .destructive) { remove(m) }
-                                } label: {
-                                    Image(systemName: "ellipsis").foregroundStyle(T.muted).frame(width: 36, height: 36)
-                                }
-                            }
+                            .accessibilityLabel("Remove \(m.name)")
                         }
-                        .padding(.horizontal, 12).padding(.vertical, 8)
                     }
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    Divider().overlay(.white.opacity(0.06)).padding(.leading, 64)
                 }
-                .card(padding: 4)
-                ErrorLine(message: error).padding(.top, 8)
-                GlassButton(title: "Add from your people", icon: "person.badge.plus") { showPeople = true }.padding(.top, 12)
+                Button { showPeople = true } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "plus").font(.system(size: 16, weight: .semibold)).foregroundStyle(T.ink)
+                            .frame(width: 40, height: 40).background(Circle().fill(T.text))
+                        Text("Add people").font(T.ui(16, .medium))
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12).padding(.vertical, 8).contentShape(Rectangle())
+                }
+                .buttonStyle(PressStyle())
             }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 120)
+            .card(padding: 4)
+
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Image(systemName: "link").foregroundStyle(T.muted)
+                    Text(link?.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "") ?? "Making a link…")
+                        .font(T.num(14)).lineLimit(1).truncationMode(.middle)
+                }
+                HStack(spacing: 10) {
+                    GlassButton(title: copied ? "Copied" : "Copy link", icon: copied ? "checkmark" : "doc.on.doc", height: 44) {
+                        UIPasteboard.general.string = link
+                        copied = true
+                    }
+                    GlassButton(title: "Share", icon: "square.and.arrow.up", height: 44) {
+                        if let link { share = ShareItem(text: "Join \(g?.group.name ?? "my group") on Tabline: \(link)") }
+                    }
+                }
+            }
+            .card()
+            .padding(.top, 12)
+            Text("Or invite with a link. Anyone with it can join for 14 days.").font(T.ui(13)).foregroundStyle(T.muted).padding(.horizontal, 4).padding(.top, 8)
+            ErrorLine(message: error).padding(.top, 8)
         }
-        .screen()
         .task {
             if session.groups[groupId] == nil { _ = try? await session.loadGroup(groupId) }
             await session.loadPeople()
             struct R: Decodable { let url: String }
-            if let r: R = try? await session.api.post("/groups/\(groupId)/invites", Empty()) { link = r.url }
+            if link == nil, let r: R = try? await session.api.post("/groups/\(groupId)/invites", Empty()) { link = r.url }
         }
         .sheet(item: $share) { ShareSheet(text: $0.text).presentationDetents([.medium]) }
         .sheet(isPresented: $showPeople, onDismiss: addPicked) {
             PeoplePicker(selected: $picked).environment(session).presentationBackground(Color(hex: 0x060607))
+        }
+        .confirmationDialog("Remove \(removing?.name ?? "")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+            Button("Remove from group", role: .destructive) { if let m = removing { remove(m) } }
+        } message: {
+            Text("They need to be settled up first. They can rejoin with the invite link.")
         }
     }
 
@@ -332,8 +357,6 @@ struct GroupSettingsView: View {
     @State private var error: String?
     @State private var confirmLeave = false
     @State private var confirmDelete = false
-    @State private var export: ShareItem?
-    @State private var exportFile: URL?
     @State private var saving = false
     @State private var saved = false
     @FocusState private var nameFocused: Bool
@@ -366,17 +389,13 @@ struct GroupSettingsView: View {
                 .card()
                 .padding(.top, 8)
 
+                MembersSection(groupId: groupId)
+
+                SectionLabel(title: "Group")
                 VStack(spacing: 0) {
-                    row("Members", value: g.map { "\($0.members.count)" }) { router.push(.members(groupId)) }
-                    Divider().overlay(.white.opacity(0.06))
                     row("Currency", value: "USD", chevron: false) {}
                 }
-                .card(padding: 4).padding(.top, 12)
-
-                VStack(alignment: .leading, spacing: 0) {
-                    row("Export as a spreadsheet", value: nil) { if let g, let url = GroupExport.file(g) { exportFile = url } }
-                }
-                .card(padding: 4).padding(.top, 12)
+                .card(padding: 4)
 
                 ErrorLine(message: error).padding(.top, 10)
 
@@ -398,8 +417,6 @@ struct GroupSettingsView: View {
         }
         .screen()
         .onAppear { name = g?.group.name ?? "" }
-        .sheet(item: $export) { ShareSheet(text: $0.text).presentationDetents([.medium]) }
-        .sheet(item: $exportFile) { FileShareSheet(url: $0).presentationDetents([.medium, .large]) }
         .alert(me?.balanceCents == 0 ? "Leave \(g?.group.name ?? "group")?" : "You can't leave yet", isPresented: $confirmLeave) {
             if me?.balanceCents == 0 {
                 Button("Leave", role: .destructive) { leave() }

@@ -133,7 +133,7 @@ struct GroupView: View {
         .rise()
 
         if g.members.count < 2 {
-            GlassButton(title: "Invite people", icon: "person.badge.plus") { router.push(.members(groupId)) }.padding(.top, 12)
+            GlassButton(title: "Invite people", icon: "person.badge.plus") { router.push(.groupSettings(groupId)) }.padding(.top, 12)
         }
 
         if !g.plan.isEmpty {
