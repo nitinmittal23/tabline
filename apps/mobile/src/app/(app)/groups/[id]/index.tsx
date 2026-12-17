@@ -3,17 +3,18 @@ import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import type { SFSymbol } from "expo-symbols";
 import { SymbolView } from "expo-symbols";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar, AvatarStack } from "@/components/Avatar";
 import { Background } from "@/components/Background";
-import { CategoryIcon, SymbolTile } from "@/components/CategoryIcon";
+import { categories, CategoryIcon, SymbolTile } from "@/components/CategoryIcon";
 import { Glass } from "@/components/Glass";
 import { Money } from "@/components/Money";
 import { PillButton } from "@/components/PillButton";
 import { Divider, Empty, ErrorText, IconButton, NavBar, SectionTitle } from "@/components/ui";
 import type { GroupDetail } from "@/lib/api";
+import { exportGroupCsv } from "@/lib/exportGroup";
 import { groupGradient } from "@/lib/groups";
 import { useDeleteExpense, useGroup, useMe } from "@/lib/queries";
 import { colors, type as t } from "@/theme";
@@ -25,13 +26,13 @@ export default function GroupScreen() {
   const myId = me.data?.user?.id ?? "";
   const q = useGroup(id);
   const del = useDeleteExpense(id);
+  const [view, setView] = useState<"activity" | "balances" | "totals">("activity");
   const openSettings = () => router.push({ pathname: "/groups/[id]/settings", params: { id } });
 
   const data = q.data;
   const names = useMemo(() => new Map(data?.members.map((m) => [m.id, m.id === myId ? "You" : m.name.split(" ")[0]!]) ?? []), [data, myId]);
   const myBalance = data?.members.find((m) => m.id === myId)?.balanceCents ?? 0;
   const myPayments = data?.plan.filter((p) => p.fromUserId === myId) ?? [];
-  const iAmOwner = data?.members.find((m) => m.id === myId)?.role === "owner";
 
   if (!data) {
     return (
@@ -107,21 +108,46 @@ export default function GroupScreen() {
           )}
         </Glass>
 
-        {iAmOwner && data.plan.length > 0 && (
-          <PillButton
-            title="Settle the group"
-            icon="person.3.fill"
-            variant="glass"
-            size="md"
-            style={{ marginTop: 12 }}
-            onPress={() => router.push({ pathname: "/groups/[id]/settle-group", params: { id } })}
-          />
-        )}
-        {data.plan.length > 0 && (
+        <View style={styles.pills}>
+          {(["activity", "balances", "totals"] as const).map((v) => (
+            <Pressable
+              key={v}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: view === v }}
+              onPress={() => {
+                Haptics.selectionAsync();
+                setView(v);
+              }}
+              style={[styles.pill, view === v && styles.pillOn]}
+            >
+              <Text style={[styles.pillText, view === v && { color: colors.text }]}>{{ activity: "Activity", balances: "Balances", totals: "Totals" }[v]}</Text>
+            </Pressable>
+          ))}
+          <View style={{ flex: 1 }} />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Export all activity as a spreadsheet"
+            disabled={activity.length === 0}
+            onPress={() => exportGroupCsv(data).catch((e: Error) => Alert.alert("Couldn't export", e.message))}
+            style={[styles.pill, { flexDirection: "row", gap: 6 }, activity.length === 0 && { opacity: 0.4 }]}
+          >
+            <SymbolView name="square.and.arrow.up" size={13} tintColor={colors.textSecondary} />
+            <Text style={styles.pillText}>Export</Text>
+          </Pressable>
+        </View>
+
+        {view === "balances" && (
           <>
-            <SectionTitle right={<Text style={{ color: colors.textTertiary, fontSize: 12 }}>{data.plan.length === 1 ? "1 payment" : `${data.plan.length} payments`}</Text>}>
-              Settle plan
-            </SectionTitle>
+            {data.plan.length === 0 ? (
+              <Glass contentStyle={{ alignItems: "center", gap: 6, paddingVertical: 18 }}>
+                <SymbolView name="checkmark.seal.fill" size={26} tintColor={colors.mint} />
+                <Text style={[t.headline, { color: colors.text }]}>Everyone's settled up</Text>
+              </Glass>
+            ) : (
+              <>
+                <Text style={styles.caption}>
+                  {data.plan.length === 1 ? "1 payment settles everyone" : `${data.plan.length} payments settle everyone`}
+                </Text>
             <Glass padded={false}>
               {data.plan.map((p, i) => {
                 const mine = p.fromUserId === myId;
@@ -150,11 +176,38 @@ export default function GroupScreen() {
                 );
               })}
             </Glass>
+              </>
+            )}
+            <Text style={[styles.caption, { marginTop: 18 }]}>Each person's balance</Text>
+            <Glass contentStyle={{ paddingVertical: 6 }}>
+              {[...data.members]
+                .sort((x, y) => y.balanceCents - x.balanceCents)
+                .map((m, i) => (
+                  <View key={m.id}>
+                    {i > 0 && <Divider />}
+                    <View style={styles.memberRow}>
+                      <Avatar id={m.id} name={m.name} uri={m.avatarUrl} size={34} />
+                      <Text style={{ flex: 1, color: colors.text, fontWeight: "600" }} numberOfLines={1}>
+                        {m.id === myId ? "You" : m.name}
+                      </Text>
+                      {m.balanceCents === 0 ? (
+                        <Text style={{ color: colors.textTertiary }}>settled up</Text>
+                      ) : (
+                        <View style={{ alignItems: "flex-end" }}>
+                          <Text style={{ color: colors.textTertiary, fontSize: 12 }}>{m.balanceCents > 0 ? "gets back" : "owes"}</Text>
+                          <Money cents={m.balanceCents} tone="auto" abs size={15} />
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                ))}
+            </Glass>
           </>
         )}
 
-        <SectionTitle>Activity</SectionTitle>
-        {activity.length === 0 ? (
+        {view === "totals" && <Totals data={data} myId={myId} />}
+
+        {view === "activity" && (activity.length === 0 ? (
           <Glass>
             <Empty
               symbol="receipt"
@@ -176,7 +229,7 @@ export default function GroupScreen() {
               </View>
             ))}
           </Glass>
-        )}
+        ))}
       </ScrollView>
 
       <View style={[styles.fab, { bottom: insets.bottom + 16 }]}>
@@ -185,6 +238,76 @@ export default function GroupScreen() {
           icon="plus"
           onPress={() => router.push({ pathname: "/groups/[id]/add-expense", params: { id } })}
         />
+      </View>
+    </View>
+  );
+}
+
+function Totals({ data, myId }: { data: GroupDetail; myId: string }) {
+  const total = data.expenses.reduce((a, e) => a + e.amountCents, 0);
+  const myShare = data.expenses.reduce((a, e) => a + (e.shares.find((x) => x.userId === myId)?.cents ?? 0), 0);
+  const iPaid = data.expenses.filter((e) => e.paidBy === myId).reduce((a, e) => a + e.amountCents, 0);
+  const byPerson = data.members
+    .map((m) => ({ m, cents: data.expenses.reduce((a, e) => a + (e.shares.find((x) => x.userId === m.id)?.cents ?? 0), 0) }))
+    .sort((a, b) => b.cents - a.cents);
+  const byCategory = categories
+    .map((c) => ({ c, cents: data.expenses.filter((e) => e.category === c.id).reduce((a, e) => a + e.amountCents, 0) }))
+    .filter((x) => x.cents > 0)
+    .sort((a, b) => b.cents - a.cents);
+
+  if (total === 0) {
+    return (
+      <Glass>
+        <Empty symbol="chart.bar" title="Nothing spent yet" body="Totals appear once the group has expenses." />
+      </Glass>
+    );
+  }
+  return (
+    <>
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <StatTile label="Group spent" cents={total} />
+        <StatTile label="Your share" cents={myShare} />
+        <StatTile label="You paid" cents={iPaid} />
+      </View>
+      <Text style={[styles.caption, { marginTop: 18 }]}>By person</Text>
+      <Glass contentStyle={{ gap: 12 }}>
+        {byPerson.map(({ m, cents }) => (
+          <Bar key={m.id} label={m.id === myId ? "You" : m.name} cents={cents} total={total} />
+        ))}
+      </Glass>
+      <Text style={[styles.caption, { marginTop: 18 }]}>By category</Text>
+      <Glass contentStyle={{ gap: 12 }}>
+        {byCategory.map(({ c, cents }) => (
+          <Bar key={c.id} label={c.label} cents={cents} total={total} color={c.colors[1]} />
+        ))}
+      </Glass>
+    </>
+  );
+}
+
+function StatTile({ label, cents }: { label: string; cents: number }) {
+  return (
+    <Glass style={{ flex: 1 }} contentStyle={{ paddingHorizontal: 12, paddingVertical: 14, gap: 4 }}>
+      <Text style={{ color: colors.textTertiary, fontSize: 12 }}>{label}</Text>
+      <Money cents={cents} size={17} />
+    </Glass>
+  );
+}
+
+function Bar({ label, cents, total, color = colors.iris }: { label: string; cents: number; total: number; color?: string }) {
+  const pct = total > 0 ? cents / total : 0;
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+        <Text style={{ color: colors.text, fontWeight: "600" }} numberOfLines={1}>
+          {label}
+        </Text>
+        <Text style={{ color: colors.textSecondary, fontVariant: ["tabular-nums"] }}>
+          {formatUsd(cents)} · {Math.round(pct * 100)}%
+        </Text>
+      </View>
+      <View style={styles.track}>
+        <View style={[styles.fill, { width: `${Math.max(2, pct * 100)}%`, backgroundColor: color }]} />
       </View>
     </View>
   );
@@ -267,6 +390,14 @@ function SettlementRow({ s, names }: { s: GroupDetail["settlements"][number]; na
 }
 
 const styles = StyleSheet.create({
+  pills: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 22, marginBottom: 12 },
+  pill: { paddingHorizontal: 12, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.07)", borderWidth: StyleSheet.hairlineWidth * 2, borderColor: colors.hairline },
+  pillOn: { backgroundColor: "rgba(124,92,255,0.32)", borderColor: "rgba(168,151,255,0.8)" },
+  pillText: { color: colors.textSecondary, fontSize: 14, fontWeight: "600" },
+  caption: { color: colors.textTertiary, fontSize: 12, fontWeight: "600", letterSpacing: 0.6, textTransform: "uppercase", marginBottom: 8 },
+  memberRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10 },
+  track: { height: 8, borderRadius: 4, backgroundColor: "rgba(255,255,255,0.08)", overflow: "hidden" },
+  fill: { height: 8, borderRadius: 4 },
   row: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingVertical: 13 },
   planRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 12 },
   small: { color: colors.textTertiary, fontSize: 12 },
