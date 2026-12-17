@@ -57,9 +57,7 @@ export default function NewGroup() {
               create.mutate(
                 { name: name.trim(), symbol, memberEmails: [...picked] },
                 {
-                  onSuccess: ({ group, needInvite }) =>
-                    // Only open the invite share sheet when someone still needs the link.
-                    router.replace(needInvite.length || picked.size === 0 ? `/groups/${group.id}?invite=1` : `/groups/${group.id}`),
+                  onSuccess: ({ group }) => router.replace(`/groups/${group.id}`),
                 },
               )
             }
@@ -133,7 +131,7 @@ export default function NewGroup() {
       </View>
       {picked.size === 0 && (
         <Text style={{ color: colors.textTertiary, fontSize: 13, marginTop: 20, textAlign: "center" }}>
-          You can also invite friends with a link after creating the group.
+          You can add more people or share an invite link from the group's settings.
         </Text>
       )}
     </Screen>

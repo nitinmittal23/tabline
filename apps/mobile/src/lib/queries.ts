@@ -150,3 +150,26 @@ export const useSetFavorite = () =>
 
 export const useRemovePerson = () =>
   usePeopleMutation((api, email: string) => api<{ contacts: SavedPerson[] }>(`/contacts/${encodeURIComponent(email)}`, { method: "DELETE" }));
+
+function useGroupMutation<V, R = unknown>(groupId: string, fn: (api: ReturnType<typeof useApi>, v: V) => Promise<R>) {
+  const api = useApi();
+  const invalidate = useInvalidateGroup(groupId);
+  return useMutation({ mutationFn: (v: V) => fn(api, v), onSuccess: invalidate });
+}
+
+export const useUpdateGroup = (groupId: string) =>
+  useGroupMutation(groupId, (api, body: { name?: string; symbol?: string }) => api(`/groups/${groupId}`, { method: "PATCH", body }));
+
+export const useAddMembers = (groupId: string) =>
+  useGroupMutation(groupId, (api, emails: string[]) =>
+    api<{ added: string[]; needInvite: string[] }>(`/groups/${groupId}/members`, { method: "POST", body: { emails } }),
+  );
+
+export const useRemoveMember = (groupId: string) =>
+  useGroupMutation(groupId, (api, userId: string) => api(`/groups/${groupId}/members/${userId}`, { method: "DELETE" }));
+
+export const useLeaveGroup = (groupId: string) =>
+  useGroupMutation(groupId, (api, _: void) => api(`/groups/${groupId}/members/me`, { method: "DELETE" }));
+
+export const useDeleteGroup = (groupId: string) =>
+  useGroupMutation(groupId, (api, _: void) => api(`/groups/${groupId}`, { method: "DELETE" }));

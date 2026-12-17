@@ -3,8 +3,8 @@ import * as Haptics from "expo-haptics";
 import { router, useLocalSearchParams } from "expo-router";
 import type { SFSymbol } from "expo-symbols";
 import { SymbolView } from "expo-symbols";
-import { useEffect, useMemo, useRef } from "react";
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { useMemo } from "react";
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Avatar, AvatarStack } from "@/components/Avatar";
 import { Background } from "@/components/Background";
@@ -15,33 +15,17 @@ import { PillButton } from "@/components/PillButton";
 import { Divider, Empty, ErrorText, IconButton, NavBar, SectionTitle } from "@/components/ui";
 import type { GroupDetail } from "@/lib/api";
 import { groupGradient } from "@/lib/groups";
-import { useCreateInvite, useDeleteExpense, useGroup, useMe } from "@/lib/queries";
+import { useDeleteExpense, useGroup, useMe } from "@/lib/queries";
 import { colors, type as t } from "@/theme";
 
 export default function GroupScreen() {
-  const { id, invite } = useLocalSearchParams<{ id: string; invite?: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const me = useMe();
   const myId = me.data?.user?.id ?? "";
   const q = useGroup(id);
-  const makeInvite = useCreateInvite(id);
   const del = useDeleteExpense(id);
-  const askedInvite = useRef(false);
-
-  const shareInvite = () =>
-    makeInvite.mutate(undefined, {
-      onSuccess: ({ url }) =>
-        Share.share({ message: `Join "${q.data?.group.name ?? "our group"}" on Tabline to split expenses: ${url}`, url }),
-      onError: (e) => Alert.alert("Couldn't make an invite link", e.message),
-    });
-
-  useEffect(() => {
-    if (invite && q.data && !askedInvite.current) {
-      askedInvite.current = true;
-      shareInvite();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invite, q.data]);
+  const openSettings = () => router.push({ pathname: "/groups/[id]/settings", params: { id } });
 
   const data = q.data;
   const names = useMemo(() => new Map(data?.members.map((m) => [m.id, m.id === myId ? "You" : m.name.split(" ")[0]!]) ?? []), [data, myId]);
@@ -79,12 +63,17 @@ export default function GroupScreen() {
         refreshControl={<RefreshControl tintColor={colors.text} refreshing={q.isRefetching} onRefresh={() => void q.refetch()} />}
         showsVerticalScrollIndicator={false}
       >
-        <NavBar right={<IconButton symbol="person.crop.circle.badge.plus" label="Invite people" onPress={shareInvite} />} />
+        <NavBar right={<IconButton symbol="gearshape.fill" label="Group settings" onPress={openSettings} />} />
 
         <View style={{ alignItems: "center", gap: 10, marginBottom: 18 }}>
           <SymbolTile symbol={data.group.symbol as SFSymbol} colors={groupGradient(data.group.symbol)} size={72} />
           <Text style={[t.title, { color: colors.text }]}>{data.group.name}</Text>
-          <AvatarStack people={data.members} size={26} max={6} />
+          <Pressable accessibilityRole="button" accessibilityLabel="Members and settings" onPress={openSettings} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <AvatarStack people={data.members} size={26} max={6} />
+            <Text style={{ color: colors.textSecondary, fontSize: 13 }}>
+              {data.members.length} {data.members.length === 1 ? "member" : "members"}
+            </Text>
+          </Pressable>
         </View>
 
         <Glass rounded={30}>
@@ -151,8 +140,8 @@ export default function GroupScreen() {
             <Empty
               symbol="receipt"
               title="No expenses yet"
-              body={data.members.length < 2 ? "Invite friends, then add the first expense." : "Add the first expense to start the tab."}
-              action={data.members.length < 2 ? <PillButton title="Invite friends" variant="glass" size="md" onPress={shareInvite} /> : undefined}
+              body={data.members.length < 2 ? "Add people to the group, then add the first expense." : "Add the first expense to start the tab."}
+              action={data.members.length < 2 ? <PillButton title="Add members" icon="person.badge.plus" variant="glass" size="md" onPress={openSettings} /> : undefined}
             />
           </Glass>
         ) : (

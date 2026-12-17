@@ -24,6 +24,12 @@ const NewGroup = z.object({
   memberEmails: z.array(z.string().trim().toLowerCase().email()).max(100).optional(),
 });
 
+const GroupPatch = z
+  .object({ name: z.string().trim().min(1).max(40).optional(), symbol: z.string().max(60).optional() })
+  .refine((b) => b.name !== undefined || b.symbol !== undefined, "Nothing to change");
+
+const AddMembers = z.object({ emails: z.array(z.string().trim().toLowerCase().email()).min(1).max(100) });
+
 const NewExpense = z.object({
   description: z.string().trim().min(1).max(80),
   category: z.string().max(30).default("general"),
@@ -109,6 +115,68 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
       throw new HTTPException(409, { message: "Settle up before leaving this group" });
     }
     await db.delete(groupMembers).where(and(eq(groupMembers.groupId, id), eq(groupMembers.userId, me.id)));
+    return c.json({ ok: true });
+  })
+
+  /** Rename or change the icon. Any member can, like on a shared note. */
+  .patch("/:id", zValidator(GroupPatch), async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    await requireMember(id, me.id);
+    const body = c.req.valid("json");
+    const [group] = await db.update(groups).set(body).where(eq(groups.id, id)).returning();
+    return c.json({ group });
+  })
+
+  /** Add people from my saved list. Those on Tabline join now; the rest need the invite link. */
+  .post("/:id/members", zValidator(AddMembers), async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    await requireMember(id, me.id);
+    const wanted = [...new Set(c.req.valid("json").emails)];
+    const saved = (
+      await db.select({ email: contacts.email }).from(contacts).where(and(eq(contacts.ownerId, me.id), inArray(contacts.email, wanted)))
+    ).map((r) => r.email);
+    const onTabline = await usersByEmail(saved);
+    if (onTabline.size) {
+      await db
+        .insert(groupMembers)
+        .values([...onTabline.values()].map((u) => ({ groupId: id, userId: u.id })))
+        .onConflictDoNothing();
+    }
+    return c.json({ added: [...onTabline.keys()], needInvite: wanted.filter((e) => !onTabline.has(e)) });
+  })
+
+  /** The owner removes someone. Only when that person is settled up, so no debt disappears. */
+  .delete("/:id/members/:userId", async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    const userId = c.req.param("userId");
+    await requireMember(id, me.id);
+    const ledger = (await loadLedgers([id])).get(id)!;
+    if (ledger.members.find((m) => m.id === me.id)?.role !== "owner") throw new HTTPException(403, { message: "Only the group owner can remove people" });
+    const target = ledger.members.find((m) => m.id === userId);
+    if (!target) throw new HTTPException(404, { message: "Not in this group" });
+    if (target.role === "owner") throw new HTTPException(400, { message: "The owner can't be removed" });
+    if (target.balanceCents !== 0) throw new HTTPException(409, { message: `${target.name.split(" ")[0]} needs to settle up first` });
+    await db.delete(groupMembers).where(and(eq(groupMembers.groupId, id), eq(groupMembers.userId, userId)));
+    return c.json({ ok: true });
+  })
+
+  /** The owner deletes the group once everyone is settled up. */
+  .delete("/:id", async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    await requireMember(id, me.id);
+    const ledger = (await loadLedgers([id])).get(id)!;
+    if (ledger.members.find((m) => m.id === me.id)?.role !== "owner") throw new HTTPException(403, { message: "Only the group owner can delete it" });
+    if (ledger.members.some((m) => m.balanceCents !== 0)) throw new HTTPException(409, { message: "Everyone needs to settle up before the group can be deleted" });
+    // Keep the group's rows: settlements must stay on record so a transaction hash can never be
+    // reused in another group. Removing every member and invite makes it vanish for everyone.
+    await db.transaction(async (tx) => {
+      await tx.delete(invites).where(eq(invites.groupId, id));
+      await tx.delete(groupMembers).where(eq(groupMembers.groupId, id));
+    });
     return c.json({ ok: true });
   })
 
