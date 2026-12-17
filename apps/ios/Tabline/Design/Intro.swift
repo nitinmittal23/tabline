@@ -114,23 +114,24 @@ final class Tilt {
     func start() {
         users += 1
         guard users == 1 else { return }
+        // Tilt adds to a slow drift, so the light keeps moving even when the phone is still.
+        var tiltX = 0.0, tiltY = 0.0
         if motion.isDeviceMotionAvailable {
             motion.deviceMotionUpdateInterval = 1 / 60
-            motion.startDeviceMotionUpdates(to: .main) { [weak self] m, _ in
-                guard let self, let g = m?.gravity else { return }
+            motion.startDeviceMotionUpdates(to: .main) { m, _ in
+                guard let g = m?.gravity else { return }
                 // Ease toward the new reading so the glint glides rather than jitters.
-                self.x += (max(-1, min(1, g.x * 1.6)) - self.x) * 0.12
-                self.y += (max(-1, min(1, (g.y + 0.55) * 1.6)) - self.y) * 0.12
+                tiltX += (max(-1, min(1, g.x * 1.6)) - tiltX) * 0.12
+                tiltY += (max(-1, min(1, (g.y + 0.55) * 1.6)) - tiltY) * 0.12
             }
-        } else {
-            drift = Task { @MainActor [weak self] in
-                let t0 = Date()
-                while !Task.isCancelled {
-                    let t = Date().timeIntervalSince(t0)
-                    self?.x = sin(t * 0.5) * 0.8
-                    self?.y = cos(t * 0.37) * 0.5
-                    try? await Task.sleep(for: .milliseconds(16))
-                }
+        }
+        drift = Task { @MainActor [weak self] in
+            let t0 = Date()
+            while !Task.isCancelled {
+                let t = Date().timeIntervalSince(t0)
+                self?.x = max(-1, min(1, sin(t * 0.5) * 0.8 + tiltX * 0.5))
+                self?.y = max(-1, min(1, cos(t * 0.37) * 0.5 + tiltY * 0.5))
+                try? await Task.sleep(for: .milliseconds(16))
             }
         }
     }
