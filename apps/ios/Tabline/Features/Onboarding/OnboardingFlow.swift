@@ -30,13 +30,14 @@ struct WelcomeView: View {
     @State private var shown = false
     @State private var marquee = false
     @State private var counted = 0
+    @Environment(\.intro) private var intro
 
     private let chips: [(String, Int)] = [("Dinner", 12865), ("Lift passes", 24000), ("Groceries", 8640), ("Scooter rental", 7200), ("Rent", 145000)]
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                LogoMark(size: 34)
+                LogoMark(size: 34).introLogoSlot()
                 Text("Tabline").font(T.ui(24, .medium))
                 Spacer()
                 Button("Sign in", action: signIn).font(T.ui(15)).foregroundStyle(T.muted).frame(height: 44)
@@ -126,11 +127,13 @@ struct WelcomeView: View {
         }
         .padding(.horizontal, 16)
         .screen()
-        .onAppear {
+        .task {
+            // Wait for the opening logo to start gliding, so the screen builds as it arrives.
+            while intro?.stage == .assembling { try? await Task.sleep(for: .milliseconds(50)) }
             spin = true
             marquee = true
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.75).delay(0.15)) { shown = true }
-            withAnimation(.easeOut(duration: 1.1).delay(0.15)) { counted = 12865 }
+            withAnimation(.spring(response: 0.6, dampingFraction: 0.8).delay(0.3)) { shown = true }
+            withAnimation(.easeOut(duration: 1.1).delay(0.35)) { counted = 12865 }
         }
     }
 }
@@ -366,7 +369,7 @@ struct ProfileSetupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) { LogoMark(size: 34); Text("Tabline").font(T.ui(24, .medium)) }.frame(height: 48)
+            HStack(spacing: 12) { LogoMark(size: 34).introLogoSlot(); Text("Tabline").font(T.ui(24, .medium)) }.frame(height: 48)
             VStack(alignment: .leading, spacing: 0) {
                 StepRow(title: "Account made", done: true)
                 StepRow(title: "Wallet ready", done: session.walletAddress != nil)

@@ -50,7 +50,7 @@ struct HomeView: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            LogoMark(size: 34)
+            LogoMark(size: 34).introLogoSlot()
             Text("Tabline").font(T.ui(24, .medium)).kerning(-0.3)
             Spacer()
             CircleButton(icon: "bell", label: "Activity") { router.push(.activity) }
@@ -86,6 +86,7 @@ struct HeroCard: View {
             .padding(.top, 14)
         }
         .card(padding: 18, hero: true)
+        .modifier(CardSheen())
         .animation(.spring, value: net)
     }
 

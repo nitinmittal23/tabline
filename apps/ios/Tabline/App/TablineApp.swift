@@ -16,19 +16,30 @@ struct TablineApp: App {
 
 struct RootView: View {
     @Environment(Session.self) private var session
+    @State private var intro = IntroState()
 
     var body: some View {
         ZStack {
             Backdrop()
-            switch session.phase {
-            case .launching:
-                LaunchView().transition(.opacity)
-            case .signedOut:
-                OnboardingFlow().transition(.opacity)
-            case .needsProfile:
-                ProfileSetupView().transition(.opacity)
-            case .ready:
-                MainView().transition(.opacity)
+            Group {
+                switch session.phase {
+                case .launching:
+                    Color.clear
+                case .signedOut:
+                    OnboardingFlow().transition(.opacity)
+                case .needsProfile:
+                    ProfileSetupView().transition(.opacity)
+                case .ready:
+                    MainView().transition(.opacity)
+                }
+            }
+            // The screen fades in under the logo as it glides into place.
+            .opacity(intro.stage == .assembling ? 0 : 1)
+            .animation(.easeOut(duration: 0.55), value: intro.stage)
+            .environment(\.intro, intro)
+
+            if intro.stage != .done {
+                IntroOverlay(intro: intro).transition(.identity)
             }
         }
         .animation(.easeInOut(duration: 0.35), value: session.phase)
