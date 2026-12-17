@@ -59,6 +59,7 @@ struct ExpenseDetailView: View {
         }
         .card()
         .padding(.top, 8)
+        .rise()
 
         SectionLabel(title: splitLabel(e))
         VStack(spacing: 0) {

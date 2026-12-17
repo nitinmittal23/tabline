@@ -92,6 +92,7 @@ struct PayFlow: View {
             .frame(maxWidth: .infinity)
             .card(padding: 22)
             .padding(.top, 8)
+            .rise()
 
             HStack {
                 Text("Checked before you pay").font(T.ui(15)).foregroundStyle(T.text2)
@@ -116,6 +117,7 @@ struct PayFlow: View {
                 StepRow(title: "\(first) is told the moment it lands")
             }
             .card()
+            .rise(0.1)
 
             Spacer()
             if short {

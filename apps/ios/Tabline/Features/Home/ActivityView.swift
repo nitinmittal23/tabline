@@ -31,6 +31,7 @@ struct ActivityView: View {
                     SectionLabel(title: day.0)
                     VStack(spacing: 0) { ForEach(day.1) { ActivityRow(item: $0) } }
                         .card(padding: 4)
+                        .rise(0.05)
                 }
             }
             .padding(.horizontal, 16)

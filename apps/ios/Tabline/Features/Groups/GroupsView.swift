@@ -21,7 +21,7 @@ struct GroupsView: View {
                         PrimaryButton(title: "New group") { router.sheet = .newGroup }
                     } else {
                         VStack(spacing: 0) {
-                            ForEach(home.groups) { g in GroupRow(group: g) }
+                            ForEach(Array(home.groups.enumerated()), id: \.element.id) { i, g in GroupRow(group: g).rise(0.05 + Double(i) * 0.05) }
                         }
                         .card(padding: 4)
                         .padding(.top, 14)
@@ -128,6 +128,7 @@ struct GroupView: View {
         }
         .card()
         .padding(.top, 8)
+        .rise()
 
         if g.members.count < 2 {
             GlassButton(title: "Invite people", icon: "person.badge.plus") { router.push(.members(groupId)) }.padding(.top, 12)
@@ -136,9 +137,10 @@ struct GroupView: View {
         if !g.plan.isEmpty {
             SectionLabel(title: "\(g.plan.count) \(g.plan.count == 1 ? "payment settles" : "payments settle") this group", detail: "simplified")
             VStack(spacing: 0) {
-                ForEach(mine + others, id: \.self) { p in planRow(p, g: g, myId: myId) }
+                ForEach(Array((mine + others).enumerated()), id: \.element) { i, p in planRow(p, g: g, myId: myId).rise(0.1 + Double(i) * 0.05) }
             }
             .card(padding: 4)
+            .rise(0.06)
 
             let owedToMe = mine.filter { $0.toUserId == myId }
             if owedToMe.count > 1 {
@@ -158,6 +160,7 @@ struct GroupView: View {
                 ForEach(g.expenses) { e in ExpenseRow(expense: e, group: g, myId: myId) }
             }
             .card(padding: 4)
+            .rise(0.15)
         }
         if g.settlements.contains(where: { $0.status != "failed" }) {
             SectionLabel(title: "Payments")

@@ -16,12 +16,14 @@ struct HomeView: View {
                     } else {
                         HeroCard(totals: home.totals, people: open.map { Person(id: $0.id, name: $0.name, avatarUrl: $0.avatarUrl) })
                             .padding(.top, 14)
+                            .rise()
                         if !open.isEmpty {
                             VStack(spacing: 0) {
-                                ForEach(open.prefix(5)) { f in FriendRow(friend: f) }
+                                ForEach(Array(open.prefix(5).enumerated()), id: \.element.id) { i, f in FriendRow(friend: f).rise(0.1 + Double(i) * 0.05) }
                             }
                             .card(padding: 4)
                             .padding(.top, 12)
+                            .rise(0.06)
                         }
                     }
                     if !session.activity.isEmpty {
@@ -31,7 +33,7 @@ struct HomeView: View {
                             Button("See all") { router.push(.activity) }.font(T.ui(14)).foregroundStyle(T.muted).frame(height: 44)
                         }
                         .padding(.horizontal, 4).padding(.top, 14)
-                        ForEach(session.activity.prefix(3)) { item in ActivityRow(item: item, compact: true) }
+                        ForEach(Array(session.activity.prefix(3).enumerated()), id: \.element.id) { i, item in ActivityRow(item: item, compact: true).rise(0.25 + Double(i) * 0.05) }
                     }
                 } else {
                     HomeSkeleton().padding(.top, 14)
@@ -72,7 +74,7 @@ struct HeroCard: View {
             HStack {
                 Text(net >= 0 ? "Overall, you are owed" : "Overall, you owe").font(T.ui(15)).foregroundStyle(T.muted)
                 Spacer()
-                AvatarStack(people: people)
+                AvatarStack(people: people).pop(0.3)
             }
             BigMoney(cents: net, size: 68, showSign: true).padding(.top, 10)
             TickBar(fraction: Double(totals.owedToMeCents) / Double(total)).padding(.top, 16)

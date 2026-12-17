@@ -73,9 +73,9 @@ struct AddExpenseView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    amountCard
-                    categories
-                    if group != nil { people; split }
+                    amountCard.rise()
+                    categories.rise(0.05)
+                    if group != nil { people.rise(0.1); split.rise(0.15) }
                     ErrorLine(message: error).padding(.top, 10)
                 }
                 .padding(.horizontal, 16)
@@ -172,6 +172,7 @@ struct AddExpenseView: View {
                         VStack(spacing: 6) {
                             Avatar(id: m.id, name: m.name, url: m.avatarUrl, size: 50, squircle: true)
                                 .opacity(on ? 1 : 0.35)
+                                .scaleEffect(on ? 1 : 0.9)
                                 .overlay(alignment: .bottomTrailing) {
                                     if on {
                                         Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy)).foregroundStyle(T.ink)

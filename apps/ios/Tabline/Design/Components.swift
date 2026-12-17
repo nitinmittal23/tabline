@@ -30,6 +30,7 @@ struct PrimaryButton: View {
             .foregroundStyle(T.ink)
             .frame(maxWidth: .infinity, minHeight: 56)
             .background(Capsule().fill(T.text))
+            .modifier(Shine())
             .overlay(Capsule().strokeBorder(LinearGradient(colors: [.white, .clear, .black.opacity(0.16)], startPoint: .top, endPoint: .bottom), lineWidth: 1.5))
         }
         .buttonStyle(PressStyle())
@@ -202,23 +203,22 @@ struct Chip: View {
 
 // MARK: Money
 
-/// "+$6.12" with the cents dimmed, as on Home.
+/// "+$6.12" with the cents dimmed, as on Home. Counts up the first time it shows.
 struct BigMoney: View {
     let cents: Int
     var size: CGFloat = 68
     var showSign = false
+    @State private var shown: Double = 0
+    @Environment(\.accessibilityReduceMotion) private var reduce
+
     var body: some View {
-        let (whole, frac) = Money.parts(cents)
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            if showSign && cents != 0 {
-                Text(cents > 0 ? "+" : "−").font(T.num(size * 0.6)).foregroundStyle(cents > 0 ? T.green : T.red).padding(.trailing, 2)
+        CountingMoney(cents: shown, size: size, showSign: showSign)
+            .onAppear {
+                if reduce { shown = Double(cents); return }
+                withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 1.1).delay(0.12)) { shown = Double(cents) }
             }
-            Text(whole).font(T.num(size)).kerning(-size * 0.055)
-            Text(frac).font(T.num(size * 0.5)).kerning(-size * 0.02).foregroundStyle(T.muted)
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.5)
-        .contentTransition(.numericText())
+            .onChange(of: cents) { _, v in withAnimation(.spring(response: 0.6, dampingFraction: 0.9)) { shown = Double(v) } }
+            .accessibilityLabel(Money.format(cents))
     }
 }
 
@@ -270,6 +270,7 @@ struct TickBar: View {
     var tick: CGFloat = 5
     var color: Color = T.green
     var dim: Color = .white.opacity(0.78)
+    @State private var on = false
 
     var body: some View {
         GeometryReader { geo in
@@ -277,14 +278,19 @@ struct TickBar: View {
             let lit = Int((Double(columns) * min(max(fraction, 0), 1)).rounded())
             HStack(spacing: gap) {
                 ForEach(0..<columns, id: \.self) { c in
+                    let isLit = on && c >= columns - lit
                     VStack(spacing: 3) {
                         ForEach(0..<rows, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: tick).fill(c >= columns - lit ? color : dim).frame(width: tick, height: tick)
+                            RoundedRectangle(cornerRadius: tick).fill(isLit ? color : dim).frame(width: tick, height: tick)
                         }
                     }
+                    .scaleEffect(isLit ? 1 : 0.85)
+                    // Lights up right to left, one column after another.
+                    .animation(.easeOut(duration: 0.25).delay(Double(columns - c) * 0.018), value: isLit)
                 }
             }
         }
+        .onAppear { on = true }
         .frame(height: CGFloat(rows) * tick + CGFloat(rows - 1) * 3)
         .accessibilityHidden(true)
     }
@@ -295,12 +301,17 @@ struct SegmentMeter: View {
     let total: Int
     let filled: Int
     var color: Color = T.green
+    @State private var on = false
     var body: some View {
         HStack(spacing: 3) {
             ForEach(0..<max(total, 1), id: \.self) { i in
-                RoundedRectangle(cornerRadius: 4).fill(i < filled ? color : .white.opacity(0.16)).frame(width: 6, height: 22)
+                let lit = on && i < filled
+                RoundedRectangle(cornerRadius: 4).fill(lit ? color : .white.opacity(0.16)).frame(width: 6, height: lit ? 22 : 16)
+                    .animation(.spring(response: 0.35, dampingFraction: 0.6).delay(Double(i) * 0.06), value: lit)
             }
         }
+        .frame(height: 22)
+        .onAppear { on = true }
     }
 }
 

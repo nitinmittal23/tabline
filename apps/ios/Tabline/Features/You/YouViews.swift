@@ -37,6 +37,7 @@ struct YouView: View {
                 }
                 .card(padding: 4)
                 .padding(.top, 20)
+                .rise(0.05)
 
                 VStack(spacing: 0) {
                     row("Help", icon: "questionmark.circle", detail: "Payments, groups and your balance") {
@@ -47,6 +48,7 @@ struct YouView: View {
                 }
                 .card(padding: 4)
                 .padding(.top, 12)
+                .rise(0.1)
 
                 Text("Tabline 2.0").font(T.ui(13)).foregroundStyle(T.muted).frame(maxWidth: .infinity).padding(.top, 24)
             }
@@ -181,6 +183,7 @@ struct BalanceView: View {
                 }
                 .card(padding: 18, hero: true)
                 .padding(.top, 8)
+                .rise()
 
                 HStack(spacing: 10) {
                     PrimaryButton(title: "Add money", icon: "plus") { router.sheet = .addMoney }
