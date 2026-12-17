@@ -102,7 +102,6 @@ struct IntroOverlay: View {
 /// A slow light that runs around the card's edge, plus a sweep across it every few seconds.
 struct CardSheen: ViewModifier {
     var radius: CGFloat = T.radius
-    @State private var spin = false
     @State private var sweep: CGFloat = -1.3
     @Environment(\.accessibilityReduceMotion) private var reduce
 
@@ -110,13 +109,27 @@ struct CardSheen: ViewModifier {
         content
             .overlay {
                 if !reduce {
-                    RoundedRectangle(cornerRadius: radius, style: .continuous)
-                        .strokeBorder(
-                            AngularGradient(colors: [.clear, .white.opacity(0.85), .clear, .clear, .white.opacity(0.25), .clear], center: .center, angle: .degrees(spin ? 360 : 0)),
-                            lineWidth: 1.4
-                        )
-                        .animation(.linear(duration: 7).repeatForever(autoreverses: false), value: spin)
-                        .allowsHitTesting(false)
+                    // Driven by the frame clock, so it turns smoothly and never restarts or jumps.
+                    TimelineView(.animation) { tl in
+                        let deg = tl.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 8) / 8 * 360
+                        RoundedRectangle(cornerRadius: radius, style: .continuous)
+                            .strokeBorder(
+                                AngularGradient(
+                                    stops: [
+                                        .init(color: .white.opacity(0), location: 0),
+                                        .init(color: .white.opacity(0.5), location: 0.12),
+                                        .init(color: .white.opacity(0), location: 0.26),
+                                        .init(color: .white.opacity(0), location: 0.5),
+                                        .init(color: .white.opacity(0.18), location: 0.62),
+                                        .init(color: .white.opacity(0), location: 0.76),
+                                        .init(color: .white.opacity(0), location: 1),
+                                    ],
+                                    center: .center, angle: .degrees(deg)
+                                ),
+                                lineWidth: 1
+                            )
+                    }
+                    .allowsHitTesting(false)
                 }
             }
             .overlay {
@@ -133,7 +146,6 @@ struct CardSheen: ViewModifier {
                     .allowsHitTesting(false)
                 }
             }
-            .onAppear { spin = true }
             .task {
                 guard !reduce else { return }
                 try? await Task.sleep(for: .seconds(1.2))
