@@ -1,0 +1,509 @@
+import SwiftUI
+
+/// 3.1 New expense (and edit). Type it, tap who shared it, check the split, add.
+struct AddExpenseView: View {
+    @Environment(Session.self) private var session
+    @Environment(Router.self) private var router
+    @Environment(\.dismiss) private var dismiss
+
+    @State var groupId: String?
+    let editing: Expense?
+
+    @State private var description = ""
+    @State private var amountText = ""
+    @State private var category = "food"
+    @State private var paidBy: String?
+    @State private var included: Set<String> = []
+    @State private var mode: SplitMode = .equal
+    /// Typed values per person for Amounts (dollars) or Shares (whole numbers).
+    @State private var values: [String: String] = [:]
+    @State private var filled = false
+    @State private var busy = false
+    @State private var error: String?
+    @State private var showGroups = false
+    @State private var showPayer = false
+    @State private var showSplit = false
+    @FocusState private var amountFocused: Bool
+
+    init(groupId: String?, editing: Expense?) {
+        _groupId = State(initialValue: groupId)
+        self.editing = editing
+    }
+
+    private var group: GroupDetail? { groupId.flatMap { session.groups[$0] } }
+    private var members: [Member] { group?.members ?? [] }
+    private var myId: String { session.me?.id ?? "" }
+    private var amount: Int { Money.parse(amountText) ?? 0 }
+    private var payer: String { paidBy ?? myId }
+
+    private var inputs: [(id: String, value: Int?)] {
+        let people = members.filter { included.contains($0.id) }
+        switch mode {
+        case .exact: return people.map { ($0.id, Money.parse(values[$0.id] ?? "") ?? 0) }
+        case .shares: return people.map { ($0.id, Int(values[$0.id] ?? "") ?? 1) }
+        default: return people.map { ($0.id, nil) }
+        }
+    }
+
+    private var preview: Result<[String: Int], Splits.SplitError> {
+        Result { try Splits.compute(total: amount, mode: mode, inputs: inputs) }.mapError { ($0 as? Splits.SplitError) ?? .init(message: "Check the split") }
+    }
+
+    private var canSave: Bool {
+        amount > 0 && !description.trimmingCharacters(in: .whitespaces).isEmpty && group != nil && (try? preview.get()) != nil
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            NavHeader(title: editing == nil ? "New expense" : "Edit expense", back: { dismiss() }) {
+                Button { showGroups = true } label: {
+                    HStack(spacing: 6) {
+                        Text(group?.group.name ?? "Choose group").lineLimit(1)
+                        Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                    }
+                    .font(T.ui(14, .medium)).foregroundStyle(T.text2)
+                    .padding(.horizontal, 12).frame(height: 32)
+                    .background(Capsule().fill(.white.opacity(0.1)))
+                    .frame(height: 44)
+                }
+                .buttonStyle(PressStyle())
+                .disabled(editing != nil)
+            }
+            .padding(.horizontal, 16)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    amountCard
+                    categories
+                    if group != nil { people; split }
+                    ErrorLine(message: error).padding(.top, 10)
+                }
+                .padding(.horizontal, 16)
+                .padding(.bottom, 20)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
+
+            PrimaryButton(title: editing == nil ? "Add" : "Save", trailing: amount > 0 ? Money.format(amount) : nil, loading: busy, disabled: !canSave, action: save)
+                .padding(.horizontal, 16).padding(.bottom, 8)
+        }
+        .padding(.top, 16)
+        .screen()
+        .task { await prepare() }
+        .sheet(isPresented: $showGroups) {
+            GroupPicker(selected: $groupId).environment(session).presentationDetents([.medium, .large]).presentationBackground(Color(hex: 0x101011))
+        }
+        .sheet(isPresented: $showPayer) {
+            PayerPicker(members: members, myId: myId, selected: payer) { paidBy = $0 }
+                .presentationDetents([.medium]).presentationBackground(Color(hex: 0x101011))
+        }
+        .sheet(isPresented: $showSplit) {
+            SplitView(amount: amount, description: description, members: members.filter { included.contains($0.id) }, myId: myId, mode: $mode, values: $values)
+                .presentationBackground(Color(hex: 0x060607))
+        }
+        .onChange(of: groupId) { _, id in
+            guard let id else { return }
+            Task {
+                let g = try? await session.loadGroup(id)
+                included = Set(g?.members.map(\.id) ?? [])
+            }
+        }
+    }
+
+    // MARK: Sections
+
+    private var amountCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField("", text: $description, prompt: Text("What was it for?").foregroundStyle(T.muted))
+                .font(T.ui(15)).foregroundStyle(T.text2)
+            HStack(alignment: .firstTextBaseline, spacing: 2) {
+                Text("$").font(T.num(40)).foregroundStyle(amount > 0 ? T.text : T.muted)
+                TextField("", text: $amountText, prompt: Text("0.00").foregroundStyle(T.muted.opacity(0.5)))
+                    .font(T.num(52)).kerning(-2).keyboardType(.decimalPad).focused($amountFocused)
+                    .onChange(of: amountText) { _, v in
+                        let clean = v.filter { $0.isNumber || $0 == "." }
+                        if clean != v { amountText = clean }
+                    }
+            }
+            if amount == 0 && error != nil {
+                Text("Add an amount to save this").font(T.ui(14)).foregroundStyle(T.red)
+            }
+        }
+        .card()
+    }
+
+    private var categories: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(CategoryIcon.all, id: \.id) { c in
+                    Button {
+                        Haptics.tap()
+                        category = c.id
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: c.symbol).font(.system(size: 13, weight: .medium))
+                            Text(c.label).font(T.ui(14, .medium))
+                        }
+                        .foregroundStyle(category == c.id ? T.ink : T.text2)
+                        .padding(.horizontal, 14).frame(height: 40)
+                        .background(Capsule().fill(category == c.id ? T.text : .white.opacity(0.08)))
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+            .padding(.vertical, 12)
+        }
+        .scrollIndicators(.hidden)
+        .padding(.horizontal, -16).contentMargins(.horizontal, 16)
+    }
+
+    private var people: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionLabel(title: "Who shared it", detail: "Tap a face to remove")
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 14) {
+                ForEach(members) { m in
+                    let on = included.contains(m.id)
+                    Button {
+                        Haptics.tap()
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                            if on { included.remove(m.id) } else { included.insert(m.id) }
+                        }
+                    } label: {
+                        VStack(spacing: 6) {
+                            Avatar(id: m.id, name: m.name, url: m.avatarUrl, size: 50, squircle: true)
+                                .opacity(on ? 1 : 0.35)
+                                .overlay(alignment: .bottomTrailing) {
+                                    if on {
+                                        Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy)).foregroundStyle(T.ink)
+                                            .frame(width: 18, height: 18).background(Circle().fill(T.text))
+                                            .offset(x: 4, y: 4).transition(.scale)
+                                    }
+                                }
+                            Text(m.id == myId ? "You" : first(m.name)).font(T.ui(12)).foregroundStyle(on ? T.text2 : T.muted).lineLimit(1)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .card()
+        }
+    }
+
+    private var split: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionLabel(title: "The split")
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Button { showSplit = true } label: {
+                            HStack(spacing: 6) {
+                                Text(splitTitle).font(T.ui(17, .medium)).foregroundStyle(T.text)
+                                Image(systemName: "chevron.right").font(.system(size: 12, weight: .bold)).foregroundStyle(T.muted)
+                            }
+                        }
+                        Button { showPayer = true } label: {
+                            Text(payer == myId ? "You paid the bill" : "\(first(group?.member(payer)?.name ?? "")) paid the bill")
+                                .font(T.ui(14)).foregroundStyle(T.muted).underline(pattern: .dot)
+                        }
+                    }
+                    Spacer()
+                    SegmentMeter(total: max(included.count, 1), filled: (try? preview.get())?.count ?? 0)
+                }
+                switch preview {
+                case .success(let shares):
+                    let myShare = shares[myId] ?? 0
+                    if mode == .equal, let each = shares.values.max() {
+                        StepRow(title: "Each person pays", detail: Money.format(each))
+                    } else {
+                        StepRow(title: "Your share", detail: Money.format(myShare))
+                    }
+                    if payer == myId {
+                        HStack(spacing: 10) {
+                            StepRow(title: "You get back", detail: nil)
+                            MoneyText(cents: amount - myShare, size: 15, color: T.green)
+                        }
+                    } else {
+                        StepRow(title: "You owe \(first(group?.member(payer)?.name ?? ""))", detail: Money.format(myShare))
+                    }
+                case .failure(let e):
+                    if amount > 0 {
+                        HStack {
+                            Text(e.message).font(T.ui(14)).foregroundStyle(T.red)
+                            Spacer()
+                            Button("Fix it") { showSplit = true }.font(T.ui(14, .semibold)).foregroundStyle(T.text)
+                        }
+                    } else {
+                        Text("Add an amount to see the split").font(T.ui(14)).foregroundStyle(T.muted)
+                    }
+                }
+            }
+            .card()
+        }
+    }
+
+    private var splitTitle: String {
+        let n = included.count
+        switch mode {
+        case .exact: return "By amount, \(n) \(n == 1 ? "person" : "people")"
+        case .shares: return "By shares, \(n) \(n == 1 ? "person" : "people")"
+        default: return n == 1 ? "Just one person" : "Equally, \(n) ways"
+        }
+    }
+
+    private func first(_ name: String) -> String { name.split(separator: " ").first.map(String.init) ?? name }
+
+    // MARK: Actions
+
+    private func prepare() async {
+        if groupId == nil {
+            if session.home == nil { await session.refreshHome() }
+            groupId = session.home?.groups.first?.id
+        }
+        guard let id = groupId else { return }
+        let g = (try? await session.loadGroup(id)) ?? session.groups[id]
+        guard !filled else { return }
+        filled = true
+        if let e = editing {
+            description = e.description
+            amountText = Money.typed(e.amountCents)
+            category = e.category
+            paidBy = e.paidBy
+            included = Set(e.shares.map(\.userId))
+            switch e.splitMode {
+            case .shares:
+                mode = .shares
+                values = Dictionary(uniqueKeysWithValues: e.shares.map { ($0.userId, String($0.inputValue ?? 1)) })
+            case .exact, .percent, .adjust:
+                mode = .exact
+                values = Dictionary(uniqueKeysWithValues: e.shares.map { ($0.userId, Money.typed($0.cents)) })
+            case .equal:
+                mode = .equal
+            }
+        } else {
+            included = Set(g?.members.map(\.id) ?? [])
+            amountFocused = true
+        }
+    }
+
+    private func save() {
+        guard let groupId, case .success = preview else { error = "check"; return }
+        busy = true
+        error = nil
+        let body = NewExpense(
+            description: description.trimmingCharacters(in: .whitespaces),
+            category: category,
+            amountCents: amount,
+            paidBy: payer,
+            splitMode: mode,
+            splits: inputs.map { .init(userId: $0.id, value: $0.value) }
+        )
+        Task {
+            defer { busy = false }
+            do {
+                if let e = editing {
+                    let _: Empty = try await session.api.put("/groups/\(groupId)/expenses/\(e.id)", body)
+                } else {
+                    let _: Empty = try await session.api.post("/groups/\(groupId)/expenses", body)
+                }
+                Haptics.success()
+                await session.afterChange(group: groupId)
+                dismiss()
+                if editing == nil {
+                    router.show(toast: "\(body.description) added. Everyone can see it.")
+                    if router.tab == .you { router.tab = .groups }
+                    let stack = router.tab == .home ? router.home : router.groups
+                    if stack.last != .group(groupId) { router.push(.group(groupId)) }
+                } else {
+                    router.show(toast: "Saved. Balances updated.")
+                }
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+/// 3.2 Add it to: pick the group.
+struct GroupPicker: View {
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @Binding var selected: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Add it to").font(T.ui(20, .medium)).padding(.top, 24).padding(.horizontal, 20)
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(session.home?.groups ?? []) { g in
+                        Button {
+                            Haptics.tap()
+                            selected = g.id
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 12) {
+                                AvatarStack(people: g.members, size: 30)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(g.name).font(T.ui(16))
+                                    Text("\(g.members.count) \(g.members.count == 1 ? "person" : "people")").font(T.ui(13)).foregroundStyle(T.muted)
+                                }
+                                Spacer()
+                                Image(systemName: selected == g.id ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(selected == g.id ? T.text : T.muted)
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 10).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .card(padding: 4)
+                .padding(16)
+            }
+        }
+        .foregroundStyle(T.text)
+    }
+}
+
+/// 3.4 Who paid?
+struct PayerPicker: View {
+    @Environment(\.dismiss) private var dismiss
+    let members: [Member]
+    let myId: String
+    let selected: String
+    let pick: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Who paid?").font(T.ui(20, .medium)).padding(.top, 24).padding(.horizontal, 20)
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(members) { m in
+                        Button {
+                            Haptics.tap()
+                            pick(m.id)
+                            dismiss()
+                        } label: {
+                            HStack(spacing: 12) {
+                                Avatar(id: m.id, name: m.name, url: m.avatarUrl, size: 40)
+                                Text(m.id == myId ? "You" : m.name).font(T.ui(16))
+                                Spacer()
+                                Image(systemName: selected == m.id ? "checkmark.circle.fill" : "circle").font(.system(size: 22)).foregroundStyle(selected == m.id ? T.text : T.muted)
+                            }
+                            .padding(.horizontal, 12).padding(.vertical, 8).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .card(padding: 4)
+                .padding(16)
+            }
+        }
+        .foregroundStyle(T.text)
+    }
+}
+
+/// 3.5 / 3.13 Split: Equally, Amounts, Shares, with the exact gap and a one-tap fix.
+struct SplitView: View {
+    @Environment(\.dismiss) private var dismiss
+    let amount: Int
+    let description: String
+    let members: [Member]
+    let myId: String
+    @Binding var mode: SplitMode
+    @Binding var values: [String: String]
+    @State private var tab = "Equally"
+
+    private var assigned: Int {
+        switch mode {
+        case .exact: members.reduce(0) { $0 + (Money.parse(values[$1.id] ?? "") ?? 0) }
+        default: amount
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            NavHeader(title: "Split", back: { dismiss() })
+            Segmented(options: ["Equally", "Amounts", "Shares"], selection: $tab).padding(.top, 8)
+                .onChange(of: tab) { _, t in mode = t == "Amounts" ? .exact : t == "Shares" ? .shares : .equal }
+
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .bottom) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(description.isEmpty ? "This bill" : description).font(T.ui(14)).foregroundStyle(T.muted)
+                        MoneyText(cents: amount, size: 28)
+                    }
+                    Spacer()
+                    SegmentMeter(total: 10, filled: amount > 0 ? min(10, Int((Double(assigned) / Double(amount) * 10).rounded())) : 0, color: assigned == amount ? T.green : T.red)
+                }
+                let gap = amount - assigned
+                if gap == 0 {
+                    Text("All of it is assigned").font(T.ui(14)).foregroundStyle(T.green)
+                } else {
+                    HStack {
+                        Text(gap > 0 ? "\(Money.format(gap)) still to assign" : "\(Money.format(-gap)) too much").font(T.ui(14)).foregroundStyle(T.red)
+                        Spacer()
+                        if let last = members.last {
+                            Button("Give it to \(last.id == myId ? "you" : (last.name.split(separator: " ").first.map(String.init) ?? ""))") {
+                                let cur = Money.parse(values[last.id] ?? "") ?? 0
+                                values[last.id] = Money.typed(max(0, cur + gap))
+                            }
+                            .font(T.ui(14, .semibold)).foregroundStyle(T.text)
+                        }
+                    }
+                }
+            }
+            .card()
+            .padding(.top, 14)
+
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(members) { m in
+                        HStack(spacing: 12) {
+                            Avatar(id: m.id, name: m.name, url: m.avatarUrl, size: 40)
+                            Text(m.id == myId ? "You" : m.name).font(T.ui(16))
+                            Spacer()
+                            switch mode {
+                            case .exact:
+                                HStack(spacing: 2) {
+                                    Text("$").foregroundStyle(T.muted)
+                                    TextField("0", text: binding(m.id)).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                                }
+                                .font(T.num(16)).padding(.horizontal, 12).frame(width: 110, height: 44)
+                                .background(RoundedRectangle(cornerRadius: 14).fill(.white.opacity(0.06)))
+                                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.1)))
+                            case .shares:
+                                Stepper(value: Binding(get: { Int(values[m.id] ?? "") ?? 1 }, set: { values[m.id] = String($0) }), in: 0...99) {
+                                    Text("\(Int(values[m.id] ?? "") ?? 1)").font(T.num(16)).frame(maxWidth: .infinity, alignment: .trailing)
+                                }
+                                .frame(width: 150)
+                            default:
+                                MoneyText(cents: amount > 0 && !members.isEmpty ? (Splits.byWeights(amount, members.map { ($0.id, 1) })[m.id] ?? 0) : 0, color: T.muted)
+                            }
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 6)
+                    }
+                }
+                .card(padding: 4)
+                .padding(.top, 12)
+            }
+            PrimaryButton(title: "Done", icon: nil) { dismiss() }.padding(.bottom, 8)
+        }
+        .padding(.horizontal, 16).padding(.top, 16)
+        .screen()
+        .onAppear {
+            tab = mode == .exact ? "Amounts" : mode == .shares ? "Shares" : "Equally"
+            if mode == .exact && members.allSatisfy({ values[$0.id] == nil }) && amount > 0 {
+                let even = Splits.byWeights(amount, members.map { ($0.id, 1) })
+                for m in members { values[m.id] = Money.typed(even[m.id] ?? 0) }
+            }
+        }
+        .onChange(of: mode) { _, m in
+            if m == .exact && amount > 0 {
+                let even = Splits.byWeights(amount, members.map { ($0.id, 1) })
+                for mm in members { values[mm.id] = Money.typed(even[mm.id] ?? 0) }
+            } else if m == .shares {
+                for mm in members where Int(values[mm.id] ?? "") == nil { values[mm.id] = "1" }
+            }
+        }
+    }
+
+    private func binding(_ id: String) -> Binding<String> {
+        Binding(get: { values[id] ?? "" }, set: { values[id] = $0.filter { $0.isNumber || $0 == "." } })
+    }
+}

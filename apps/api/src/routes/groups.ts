@@ -12,6 +12,7 @@ import { chain, verifyUsdcTransfer } from "../lib/chain.js";
 import { isMember, loadLedgers } from "../lib/ledger.js";
 import { zValidator } from "../lib/validate.js";
 import { usersByEmail } from "./contacts.js";
+import { sendSponsoredUsdc } from "../lib/privy.js";
 
 const { groups, groupMembers, invites, expenses, expenseShares, settlements, users, contacts } = schema;
 
@@ -351,6 +352,38 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
       .returning();
     const settlement = await refreshSettlement(row!.id);
     return c.json({ settlement }, 201);
+  })
+
+  /** Pay someone in the group from my Tabline wallet. The server sends it, with gas covered. */
+  .post("/:id/pay", zValidator(z.object({ toUserId: z.string().uuid(), amountCents: z.number().int().positive() })), async (c) => {
+    const me = mustUser(c.get("user"));
+    const id = c.req.param("id");
+    await requireMember(id, me.id);
+    const body = c.req.valid("json");
+    if (body.toUserId === me.id) throw new HTTPException(400, { message: "You can't pay yourself" });
+    if (!(await isMember(id, body.toUserId))) throw new HTTPException(400, { message: "Recipient is not in this group" });
+    const [to] = await db.select().from(users).where(eq(users.id, body.toUserId));
+    if (!me.walletAddress || !to?.walletAddress) throw new HTTPException(400, { message: "Both people need a wallet" });
+    let txHash: Hash;
+    try {
+      txHash = await sendSponsoredUsdc({
+        privyId: c.get("privyId"),
+        accessToken: c.get("accessToken"),
+        from: me.walletAddress,
+        to: to.walletAddress,
+        amountCents: body.amountCents,
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      throw new HTTPException(/insufficient|exceeds balance/i.test(msg) ? 402 : 502, {
+        message: /insufficient|exceeds balance/i.test(msg) ? "Not enough in your balance. Nothing was sent." : `The payment didn't go through. Nothing was sent. (${msg})`,
+      });
+    }
+    const [row] = await db
+      .insert(settlements)
+      .values({ groupId: id, fromUserId: me.id, toUserId: body.toUserId, amountCents: body.amountCents, chainId: chain.id, txHash: txHash.toLowerCase() })
+      .returning();
+    return c.json({ settlement: await refreshSettlement(row!.id) }, 201);
   })
 
   .post("/:id/settlements/:settlementId/verify", async (c) => {

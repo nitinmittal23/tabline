@@ -1,6 +1,14 @@
+import { PrivyClient } from "@privy-io/node";
+import { encodeFunctionData, erc20Abi, type Hash } from "viem";
+import { centsToUsdcUnits } from "@tabline/core";
 import { env } from "../env.js";
+import { chain, USDC_ADDRESS } from "./chain.js";
 
-type PrivyUser = { linked_accounts?: { type: string; address?: string; email?: string; chain_type?: string }[] };
+const client = new PrivyClient({ appId: env.PRIVY_APP_ID, appSecret: env.PRIVY_APP_SECRET });
+
+type PrivyUser = {
+  linked_accounts?: { type: string; id?: string; address?: string; email?: string; chain_type?: string; wallet_client_type?: string }[];
+};
 
 async function fetchPrivyUser(privyId: string): Promise<PrivyUser> {
   const res = await fetch(`https://api.privy.io/v1/users/${encodeURIComponent(privyId)}`, {
@@ -32,4 +40,24 @@ export async function privyUserOwnsWallet(privyId: string, address: string): Pro
   return (user.linked_accounts ?? []).some(
     (a) => a.type === "wallet" && a.chain_type === "ethereum" && a.address?.toLowerCase() === address.toLowerCase(),
   );
+}
+
+/**
+ * Sends USDC from the user's own Privy wallet with gas covered by Privy. The user's access token
+ * authorises it, so the server can only move money the signed-in person asked to move.
+ */
+export async function sendSponsoredUsdc(args: { privyId: string; accessToken: string; from: string; to: string; amountCents: number }): Promise<Hash> {
+  const user = await fetchPrivyUser(args.privyId);
+  const wallet = (user.linked_accounts ?? []).find(
+    (a) => a.type === "wallet" && a.wallet_client_type === "privy" && a.address?.toLowerCase() === args.from.toLowerCase(),
+  );
+  if (!wallet?.id) throw new Error("Your Tabline wallet wasn't found");
+  const data = encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [args.to as `0x${string}`, centsToUsdcUnits(args.amountCents)] });
+  const res = await client.wallets().ethereum().sendTransaction(wallet.id, {
+    caip2: `eip155:${chain.id}`,
+    sponsor: true,
+    params: { transaction: { to: USDC_ADDRESS, data, chain_id: chain.id } },
+    authorization_context: { user_jwts: [args.accessToken] },
+  });
+  return res.hash as Hash;
 }

@@ -2,8 +2,8 @@ node_modules/
 .expo/
 dist/
 web-build/
-ios/
-android/
+apps/mobile/ios/
+apps/mobile/android/
 *.tsbuildinfo
 .env
 .env.local

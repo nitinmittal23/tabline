@@ -1,0 +1,298 @@
+import SwiftUI
+
+/// 4.1 Groups.
+struct GroupsView: View {
+    @Environment(Session.self) private var session
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("Groups").font(T.ui(24, .medium))
+                    Spacer()
+                    CircleButton(icon: "plus", label: "New group") { router.sheet = .newGroup }
+                }
+                .frame(height: 48)
+
+                if let home = session.home {
+                    if home.groups.isEmpty {
+                        EmptyState(icon: "person.3", title: "No groups yet", text: "Make one for a trip, a flat or a couple. Everyone sees the same numbers.")
+                        PrimaryButton(title: "New group") { router.sheet = .newGroup }
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(home.groups) { g in GroupRow(group: g) }
+                        }
+                        .card(padding: 4)
+                        .padding(.top, 14)
+                    }
+                } else {
+                    HomeSkeleton().padding(.top, 14)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 120)
+        }
+        .refreshable { await session.refreshHome() }
+        .screen()
+        .task { await session.refreshHome() }
+    }
+}
+
+struct GroupRow: View {
+    @Environment(Session.self) private var session
+    @Environment(Router.self) private var router
+    let group: GroupSummary
+
+    var body: some View {
+        let others = group.members.filter { $0.id != session.me?.id }
+        let face = others.first ?? group.members.first
+        Button { router.push(.group(group.id)) } label: {
+            HStack(spacing: 12) {
+                Avatar(id: face?.id ?? group.id, name: face?.name ?? group.name, url: face?.avatarUrl, size: 44, squircle: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(group.name).font(T.ui(16, .medium)).foregroundStyle(T.text)
+                    Text("\(group.members.count) \(group.members.count == 1 ? "person" : "people"), \(status)").font(T.ui(13)).foregroundStyle(T.muted)
+                }
+                Spacer()
+                if group.myBalanceCents != 0 {
+                    MoneyText(cents: abs(group.myBalanceCents), color: group.myBalanceCents > 0 ? T.green : T.text)
+                }
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(T.muted)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    private var status: String {
+        group.myBalanceCents > 0 ? "you are owed" : group.myBalanceCents < 0 ? "you owe" : "all square"
+    }
+}
+
+/// 3.6 Group balances, with the bills underneath.
+struct GroupView: View {
+    @Environment(Session.self) private var session
+    @Environment(Router.self) private var router
+    let groupId: String
+    @State private var error: String?
+    @State private var requesting = false
+    @State private var shareText: ShareItem?
+
+    var body: some View {
+        let g = session.groups[groupId]
+        let myId = session.me?.id ?? ""
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                NavHeader(title: g?.group.name ?? "", back: { router.pop() }) {
+                    CircleButton(icon: "ellipsis", label: "Group settings") { router.push(.groupSettings(groupId)) }
+                }
+                if let g {
+                    content(g, myId: myId)
+                } else if let error {
+                    ErrorLine(message: error).padding(.top, 20)
+                } else {
+                    HomeSkeleton().padding(.top, 14)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 120)
+        }
+        .refreshable { _ = try? await session.loadGroup(groupId) }
+        .screen()
+        .task {
+            do { try await session.loadGroup(groupId) } catch { self.error = error.localizedDescription }
+        }
+        .sheet(item: $shareText) { ShareSheet(text: $0.text).presentationDetents([.medium]) }
+    }
+
+    @ViewBuilder
+    private func content(_ g: GroupDetail, myId: String) -> some View {
+        let me = g.member(myId)
+        let bal = me?.balanceCents ?? 0
+        let mine = g.plan.filter { $0.fromUserId == myId || $0.toUserId == myId }
+        let others = g.plan.filter { $0.fromUserId != myId && $0.toUserId != myId }
+        let paidCount = g.settlements.filter { $0.status == "confirmed" }.count
+
+        VStack(alignment: .leading, spacing: 8) {
+            Text(bal > 0 ? "You are owed" : bal < 0 ? "You owe" : "You are all square").font(T.ui(14)).foregroundStyle(T.muted)
+            HStack(alignment: .bottom) {
+                BigMoney(cents: abs(bal), size: 44)
+                Spacer()
+                VStack(alignment: .trailing, spacing: 6) {
+                    SegmentMeter(total: max(g.plan.count + paidCount, 1), filled: paidCount)
+                    Text("\(paidCount) of \(g.plan.count + paidCount) paid").font(T.ui(13)).foregroundStyle(T.muted)
+                }
+            }
+        }
+        .card()
+        .padding(.top, 8)
+
+        if g.members.count < 2 {
+            GlassButton(title: "Invite people", icon: "person.badge.plus") { router.push(.members(groupId)) }.padding(.top, 12)
+        }
+
+        if !g.plan.isEmpty {
+            SectionLabel(title: "\(g.plan.count) \(g.plan.count == 1 ? "payment settles" : "payments settle") this group", detail: "simplified")
+            VStack(spacing: 0) {
+                ForEach(mine + others, id: \.self) { p in planRow(p, g: g, myId: myId) }
+            }
+            .card(padding: 4)
+
+            let owedToMe = mine.filter { $0.toUserId == myId }
+            if owedToMe.count > 1 {
+                PrimaryButton(title: owedToMe.count == 2 ? "Request both," : "Request all \(Self.words[min(owedToMe.count, 10)]),", trailing: Money.format(owedToMe.reduce(0) { $0 + $1.amountCents }), icon: nil, loading: requesting) {
+                    requestAll(owedToMe, g: g)
+                }
+                .padding(.top, 14)
+            }
+        }
+        ErrorLine(message: error).padding(.top, 8)
+
+        SectionLabel(title: "Bills", detail: g.expenses.isEmpty ? nil : "\(g.expenses.count)")
+        if g.expenses.isEmpty {
+            Text("No bills yet. Tap + to add the first one.").font(T.ui(15)).foregroundStyle(T.muted).card()
+        } else {
+            VStack(spacing: 0) {
+                ForEach(g.expenses) { e in ExpenseRow(expense: e, group: g, myId: myId) }
+            }
+            .card(padding: 4)
+        }
+        if g.settlements.contains(where: { $0.status != "failed" }) {
+            SectionLabel(title: "Payments")
+            VStack(spacing: 0) {
+                ForEach(g.settlements.filter { $0.status != "failed" }) { s in
+                    Button { router.push(.receipt(group: groupId, settlement: s.id)) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "arrow.left.arrow.right").font(.system(size: 14, weight: .medium)).foregroundStyle(T.text2)
+                                .frame(width: 36, height: 36).background(Circle().fill(.white.opacity(0.08)))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(name(s.fromUserId, g, myId)) paid \(s.toUserId == myId ? "you" : name(s.toUserId, g, myId))").font(T.ui(15))
+                                Text(s.status == "pending" ? "Checking" : s.createdAt.relativeDay.capitalized).font(T.ui(13)).foregroundStyle(T.muted)
+                            }
+                            Spacer()
+                            MoneyText(cents: s.amountCents, size: 15, color: s.toUserId == myId ? T.green : T.text2)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressStyle())
+                }
+            }
+            .card(padding: 4)
+        }
+    }
+
+    static let words = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
+
+    private func name(_ id: String, _ g: GroupDetail, _ myId: String) -> String {
+        id == myId ? "You" : (g.member(id)?.name.split(separator: " ").first.map(String.init) ?? "Someone")
+    }
+
+    @ViewBuilder
+    private func planRow(_ p: PlanItem, g: GroupDetail, myId: String) -> some View {
+        let iPay = p.fromUserId == myId
+        let paysMe = p.toUserId == myId
+        let other = g.member(iPay ? p.toUserId : p.fromUserId)
+        HStack(spacing: 12) {
+            Avatar(id: other?.id ?? "", name: other?.name ?? "?", url: other?.avatarUrl, size: 40, squircle: true)
+            VStack(alignment: .leading, spacing: 2) {
+                if iPay || paysMe {
+                    Text(name(other?.id ?? "", g, myId)).font(T.ui(16, .medium))
+                    Text(iPay ? "you pay" : "pays you").font(T.ui(13)).foregroundStyle(T.muted)
+                } else {
+                    Text("\(name(p.fromUserId, g, myId)) pays \(name(p.toUserId, g, myId))").font(T.ui(15))
+                }
+            }
+            Spacer()
+            MoneyText(cents: p.amountCents, color: paysMe ? T.green : T.text)
+            if iPay, let other {
+                RowButton(title: "Pay", primary: true) {
+                    router.sheet = .pay(Payee(person: other.person, legs: [.init(groupId: g.group.id, groupName: g.group.name, amountCents: p.amountCents)]))
+                }
+            } else if paysMe {
+                RowButton(title: "Request") { request(p, g: g) }
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 9)
+    }
+
+    private struct Link: Decodable { let url: String; let amountCents: Int }
+
+    private func request(_ p: PlanItem, g: GroupDetail) {
+        Task {
+            do {
+                let l: Link = try await session.api.post("/pay-requests/\(g.group.id)/\(p.fromUserId)", Empty())
+                let who = g.member(p.fromUserId)?.name.split(separator: " ").first.map(String.init) ?? "there"
+                shareText = ShareItem(text: "Hey \(who), you owe me \(Money.format(l.amountCents)) for \(g.group.name). Pay from any wallet, no app needed: \(l.url)")
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func requestAll(_ items: [PlanItem], g: GroupDetail) {
+        requesting = true
+        Task {
+            defer { requesting = false }
+            var lines: [String] = []
+            for p in items {
+                if let l: Link = try? await session.api.post("/pay-requests/\(g.group.id)/\(p.fromUserId)", Empty()) {
+                    let who = g.member(p.fromUserId)?.name.split(separator: " ").first.map(String.init) ?? "Someone"
+                    lines.append("\(who), \(Money.format(l.amountCents)): \(l.url)")
+                }
+            }
+            guard !lines.isEmpty else { error = "Couldn't make the links. Try again."; return }
+            shareText = ShareItem(text: "Settling up \(g.group.name). Tap your link to pay, no app needed:\n" + lines.joined(separator: "\n"))
+        }
+    }
+}
+
+struct ExpenseRow: View {
+    @Environment(Router.self) private var router
+    let expense: Expense
+    let group: GroupDetail
+    let myId: String
+
+    var body: some View {
+        let mine = expense.shares.first { $0.userId == myId }?.cents ?? 0
+        let iPaid = expense.paidBy == myId
+        let payer = iPaid ? "You" : (group.member(expense.paidBy)?.name.split(separator: " ").first.map(String.init) ?? "Someone")
+        Button { router.push(.expense(group: group.group.id, expense: expense.id)) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: CategoryIcon.symbol(expense.category)).font(.system(size: 15, weight: .medium)).foregroundStyle(T.text2)
+                    .frame(width: 36, height: 36).background(Circle().fill(.white.opacity(0.08)))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(expense.description).font(T.ui(15)).lineLimit(1)
+                    Text("\(payer) paid \(Money.format(expense.amountCents)), \(expense.spentAt.relativeDay)").font(T.ui(13)).foregroundStyle(T.muted).lineLimit(1)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 1) {
+                    if iPaid && expense.amountCents - mine > 0 {
+                        Text("you lent").font(T.ui(12)).foregroundStyle(T.muted)
+                        MoneyText(cents: expense.amountCents - mine, size: 15, color: T.green)
+                    } else if !iPaid && mine > 0 {
+                        Text("you owe").font(T.ui(12)).foregroundStyle(T.muted)
+                        MoneyText(cents: mine, size: 15)
+                    } else if mine > 0 {
+                        Text("your share").font(T.ui(12)).foregroundStyle(T.muted)
+                        MoneyText(cents: mine, size: 15)
+                    } else {
+                        Text("not in it").font(T.ui(12)).foregroundStyle(T.muted)
+                    }
+                }
+            }
+            .padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+}
+
+struct ShareItem: Identifiable {
+    let id = UUID()
+    let text: String
+}
+
+struct ShareSheet: UIViewControllerRepresentable {
+    let text: String
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [text], applicationActivities: nil) }
+    func updateUIViewController(_ vc: UIActivityViewController, context: Context) {}
+}

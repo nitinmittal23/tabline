@@ -1,0 +1,231 @@
+import SwiftUI
+
+@main
+struct TablineApp: App {
+    @State private var session = Session()
+
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environment(session)
+                .preferredColorScheme(.dark)
+                .tint(T.text)
+        }
+    }
+}
+
+struct RootView: View {
+    @Environment(Session.self) private var session
+
+    var body: some View {
+        ZStack {
+            Backdrop()
+            switch session.phase {
+            case .launching:
+                LaunchView().transition(.opacity)
+            case .signedOut:
+                OnboardingFlow().transition(.opacity)
+            case .needsProfile:
+                ProfileSetupView().transition(.opacity)
+            case .ready:
+                MainView().transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.35), value: session.phase)
+    }
+}
+
+struct LaunchView: View {
+    @State private var on = false
+    var body: some View {
+        LogoMark(size: 84)
+            .scaleEffect(on ? 1 : 0.92)
+            .opacity(on ? 1 : 0.6)
+            .onAppear { withAnimation(.easeInOut(duration: 0.9).repeatForever()) { on = true } }
+    }
+}
+
+// MARK: Main tabs
+
+enum Tab: Hashable { case home, groups, you }
+
+enum Route: Hashable {
+    case group(String)
+    case expense(group: String, expense: String)
+    case activity
+    case balance
+    case members(String)
+    case groupSettings(String)
+    case profile
+    case receipt(group: String, settlement: String)
+}
+
+/// What the floating sheets show.
+enum Sheet: Identifiable {
+    case addExpense(groupId: String?, editing: Expense?)
+    case newGroup
+    case pay(Payee)
+    case nudge(Friend)
+    case addMoney
+    var id: String {
+        switch self {
+        case .addExpense(let g, let e): "add-\(g ?? "")-\(e?.id ?? "")"
+        case .newGroup: "new-group"
+        case .pay(let p): "pay-\(p.id)"
+        case .nudge(let f): "nudge-\(f.id)"
+        case .addMoney: "add-money"
+        }
+    }
+}
+
+@MainActor @Observable
+final class Router {
+    var tab: Tab = .home
+    var home: [Route] = []
+    var groups: [Route] = []
+    var you: [Route] = []
+    var sheet: Sheet?
+    var toast: String?
+
+    func push(_ r: Route) {
+        switch tab {
+        case .home: home.append(r)
+        case .groups: groups.append(r)
+        case .you: you.append(r)
+        }
+    }
+
+    func pop() {
+        switch tab {
+        case .home: _ = home.popLast()
+        case .groups: _ = groups.popLast()
+        case .you: _ = you.popLast()
+        }
+    }
+
+    func show(toast text: String) {
+        withAnimation(.spring) { toast = text }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.6))
+            withAnimation(.easeOut) { if toast == text { toast = nil } }
+        }
+    }
+}
+
+struct MainView: View {
+    @Environment(Session.self) private var session
+    @State private var router = Router()
+
+    var body: some View {
+        @Bindable var router = router
+        ZStack(alignment: .bottom) {
+            Group {
+                switch router.tab {
+                case .home: NavigationStack(path: $router.home) { HomeView().destinations() }
+                case .groups: NavigationStack(path: $router.groups) { GroupsView().destinations() }
+                case .you: NavigationStack(path: $router.you) { YouView().destinations() }
+                }
+            }
+            LinearGradient(colors: [.clear, Color(hex: 0x050506).opacity(0.92)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 130).allowsHitTesting(false).ignoresSafeArea(edges: .bottom)
+            TabBar()
+        }
+        .overlay(alignment: .top) {
+            if let t = router.toast { Toast(text: t).padding(.top, 6).transition(.move(edge: .top).combined(with: .opacity)) }
+        }
+        .sheet(item: $router.sheet) { sheet in
+            Group {
+                switch sheet {
+                case .addExpense(let g, let e): AddExpenseView(groupId: g, editing: e)
+                case .newGroup: NewGroupView()
+                case .pay(let p): PayFlow(payee: p)
+                case .nudge(let f): NudgeView(friend: f)
+                case .addMoney: AddMoneyView()
+                }
+            }
+            .environment(router)
+            .environment(session)
+            .presentationBackground(Color(hex: 0x060607))
+            .presentationCornerRadius(36)
+        }
+        .environment(router)
+    }
+}
+
+extension View {
+    func destinations() -> some View {
+        navigationDestination(for: Route.self) { r in
+            switch r {
+            case .group(let id): GroupView(groupId: id)
+            case .expense(let g, let e): ExpenseDetailView(groupId: g, expenseId: e)
+            case .activity: ActivityView()
+            case .balance: BalanceView()
+            case .members(let id): MembersView(groupId: id)
+            case .groupSettings(let id): GroupSettingsView(groupId: id)
+            case .profile: ProfileView()
+            case .receipt(let g, let s): PaymentReceiptView(groupId: g, settlementId: s)
+            }
+        }
+    }
+}
+
+/// Floating pill with Home, Groups and You, plus the round add button.
+struct TabBar: View {
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 2) {
+                item(.home, "house.fill", "Home")
+                item(.groups, "person.3.fill", "Groups")
+                item(.you, "person.crop.circle", "You")
+            }
+            .padding(6)
+            .background(Capsule().fill(.ultraThinMaterial).overlay(Capsule().fill(.white.opacity(0.05))))
+            .overlay(Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.18), .white.opacity(0.08), .black.opacity(0.4)], startPoint: .top, endPoint: .bottom)))
+
+            Button {
+                Haptics.tap()
+                router.sheet = .addExpense(groupId: currentGroup, editing: nil)
+            } label: {
+                Image(systemName: "plus").font(.system(size: 24, weight: .medium)).foregroundStyle(T.text)
+                    .frame(width: 64, height: 64)
+                    .background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(.white.opacity(0.08))))
+                    .overlay(Circle().strokeBorder(LinearGradient(colors: [.white.opacity(0.32), .white.opacity(0.14), .black.opacity(0.3)], startPoint: .top, endPoint: .bottom)))
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("Add an expense")
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 4)
+    }
+
+    /// Adding from inside a group adds to that group.
+    private var currentGroup: String? {
+        let stack = router.tab == .home ? router.home : router.tab == .groups ? router.groups : router.you
+        for r in stack.reversed() { if case .group(let id) = r { return id } }
+        return nil
+    }
+
+    private func item(_ tab: Tab, _ icon: String, _ title: String) -> some View {
+        let on = router.tab == tab
+        return Button {
+            Haptics.tap()
+            if router.tab == tab {
+                switch tab { case .home: router.home = []; case .groups: router.groups = []; case .you: router.you = [] }
+            }
+            router.tab = tab
+        } label: {
+            VStack(spacing: 2) {
+                Image(systemName: icon).font(.system(size: 18, weight: .medium))
+                Text(title).font(T.ui(12, .medium))
+            }
+            .foregroundStyle(on ? T.text : T.muted)
+            .frame(maxWidth: .infinity, minHeight: 52)
+            .background(Capsule().fill(on ? .white.opacity(0.12) : .clear))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}

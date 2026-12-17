@@ -1,0 +1,464 @@
+import SwiftUI
+
+/// 4.2 New group. Lands on its invite screen.
+struct NewGroupView: View {
+    @Environment(Session.self) private var session
+    @Environment(Router.self) private var router
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var kind = "Trip"
+    @State private var picked: Set<String> = []
+    @State private var showPeople = false
+    @State private var busy = false
+    @State private var error: String?
+    @FocusState private var focused: Bool
+
+    private let kinds = ["Trip", "Flat", "Couple", "Something else"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            NavHeader(title: "New group", back: { dismiss() })
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Name").font(T.ui(14)).foregroundStyle(T.muted)
+                        TextField("", text: $name, prompt: Text("Lisbon in May").foregroundStyle(T.muted.opacity(0.6)))
+                            .font(T.ui(22)).focused($focused)
+                    }
+                    .card()
+                    .overlay(RoundedRectangle(cornerRadius: T.radius).strokeBorder(error != nil && name.isEmpty ? T.red.opacity(0.7) : .clear))
+                    if error != nil && name.trimmingCharacters(in: .whitespaces).isEmpty {
+                        Text("Give it a name so people know which group it is.").font(T.ui(14)).foregroundStyle(T.red).padding(.top, 8).padding(.horizontal, 4)
+                    }
+
+                    SectionLabel(title: "What is it for?")
+                    FlowChips(options: kinds, selection: $kind)
+
+                    SectionLabel(title: "People", detail: "Add more later")
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 14) {
+                            face(id: session.me?.id ?? "", name: "You", url: session.me?.avatarUrl)
+                            ForEach(session.people.filter { picked.contains($0.email) }) { p in
+                                face(id: p.user?.id ?? p.email, name: p.name.split(separator: " ").first.map(String.init) ?? p.name, url: p.user?.avatarUrl)
+                                    .onTapGesture { picked.remove(p.email) }
+                            }
+                            Button { showPeople = true } label: {
+                                VStack(spacing: 6) {
+                                    Image(systemName: "plus").font(.system(size: 18)).frame(width: 48, height: 48)
+                                        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.4), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4])))
+                                    Text("Add").font(T.ui(12)).foregroundStyle(T.text2)
+                                }
+                            }
+                            .buttonStyle(PressStyle())
+                        }
+                        .padding(4)
+                    }
+                    .scrollIndicators(.hidden)
+                    .card(padding: 12)
+
+                    HStack {
+                        Text("Currency").font(T.ui(16))
+                        Spacer()
+                        Text("USD").font(T.num(15)).foregroundStyle(T.muted)
+                    }
+                    .card()
+                    .padding(.top, 12)
+                }
+            }
+            .scrollIndicators(.hidden)
+            ErrorLine(message: error != nil && !name.isEmpty ? error : nil)
+            PrimaryButton(title: "Create group", loading: busy, action: create).padding(.bottom, 8)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .screen()
+        .task { await session.loadPeople() }
+        .sheet(isPresented: $showPeople) {
+            PeoplePicker(selected: $picked).environment(session).presentationBackground(Color(hex: 0x060607))
+        }
+    }
+
+    private func face(id: String, name: String, url: String?) -> some View {
+        VStack(spacing: 6) {
+            Avatar(id: id, name: name, url: url, size: 48, squircle: true)
+            Text(name).font(T.ui(12)).foregroundStyle(T.text2)
+        }
+    }
+
+    private func create() {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty else { error = "name"; Haptics.warning(); return }
+        busy = true
+        error = nil
+        struct B: Encodable { let name: String; let symbol: String; let memberEmails: [String] }
+        struct R: Decodable { struct G: Decodable { let id: String }; let group: G }
+        Task {
+            defer { busy = false }
+            do {
+                let r: R = try await session.api.post("/groups", B(name: n, symbol: kind, memberEmails: Array(picked)))
+                await session.refreshHome()
+                Haptics.success()
+                dismiss()
+                router.tab = .groups
+                router.groups = [.group(r.group.id), .members(r.group.id)]
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+struct FlowChips: View {
+    let options: [String]
+    @Binding var selection: String
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(options, id: \.self) { o in
+                Button {
+                    Haptics.tap()
+                    selection = o
+                } label: {
+                    Text(o).font(T.ui(15, .medium)).foregroundStyle(selection == o ? T.ink : T.text2)
+                        .padding(.horizontal, 14).frame(height: 40)
+                        .background(Capsule().fill(selection == o ? T.text : .white.opacity(0.08)))
+                }
+                .buttonStyle(PressStyle())
+            }
+        }
+    }
+}
+
+/// 3.3 Add people: saved people, search, add by email.
+struct PeoplePicker: View {
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @Binding var selected: Set<String>
+    @State private var query = ""
+    @State private var adding = false
+
+    private var matches: [SavedPerson] {
+        let q = query.lowercased()
+        return session.people.filter { q.isEmpty || $0.name.lowercased().contains(q) || $0.email.contains(q) }
+    }
+
+    private var queryIsEmail: Bool { query.range(of: #"^[^@\s]+@[^@\s]+\.[^@\s]+$"#, options: .regularExpression) != nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            NavHeader(title: "Add people", back: { dismiss() })
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundStyle(T.muted)
+                TextField("", text: $query, prompt: Text("Search or type an email").foregroundStyle(T.muted.opacity(0.7)))
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.emailAddress)
+            }
+            .font(T.ui(16))
+            .padding(.horizontal, 16).frame(height: 52)
+            .background(Capsule().fill(.white.opacity(0.07)))
+            .padding(.top, 10)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if queryIsEmail && !session.people.contains(where: { $0.email == query.lowercased() }) {
+                        GlassButton(title: adding ? "Adding…" : "Add \(query.lowercased())", icon: "plus") { addEmail() }.padding(.top, 14)
+                    }
+                    if matches.isEmpty && !queryIsEmail {
+                        EmptyState(icon: "person.crop.circle.badge.questionmark", title: "No match", text: "Type their email to add someone new.")
+                    } else if !matches.isEmpty {
+                        SectionLabel(title: "Your people")
+                        VStack(spacing: 0) {
+                            ForEach(matches) { p in
+                                let on = selected.contains(p.email)
+                                Button {
+                                    Haptics.tap()
+                                    if on { selected.remove(p.email) } else { selected.insert(p.email) }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Avatar(id: p.user?.id ?? p.email, name: p.name, url: p.user?.avatarUrl, size: 40)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(p.name).font(T.ui(16))
+                                            Text(p.user != nil ? "On Tabline" : "Not on Tabline yet, gets an invite").font(T.ui(13)).foregroundStyle(T.muted)
+                                        }
+                                        Spacer()
+                                        Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.system(size: 24))
+                                            .foregroundStyle(on ? T.text : T.muted)
+                                    }
+                                    .padding(.horizontal, 12).padding(.vertical, 8).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .card(padding: 4)
+                    }
+                }
+            }
+            PrimaryButton(title: selected.isEmpty ? "Done" : "Done, \(selected.count) \(selected.count == 1 ? "person" : "people")", icon: nil) { dismiss() }
+                .padding(.bottom, 8)
+        }
+        .padding(.horizontal, 16).padding(.top, 16)
+        .screen()
+    }
+
+    private func addEmail() {
+        let e = query.lowercased()
+        adding = true
+        struct C: Encodable { let email: String; let name: String }
+        struct B: Encodable { let contacts: [C] }
+        struct R: Decodable { let contacts: [SavedPerson] }
+        Task {
+            defer { adding = false }
+            let name = e.split(separator: "@").first.map { $0.replacingOccurrences(of: ".", with: " ").capitalized } ?? e
+            if let r: R = try? await session.api.post("/contacts", B(contacts: [C(email: e, name: name)])) {
+                session.people = r.contacts
+                selected.insert(e)
+                query = ""
+            }
+        }
+    }
+}
+
+/// 4.3 Invite and members.
+struct MembersView: View {
+    @Environment(Session.self) private var session
+    @Environment(Router.self) private var router
+    let groupId: String
+    @State private var link: String?
+    @State private var copied = false
+    @State private var share: ShareItem?
+    @State private var showPeople = false
+    @State private var picked: Set<String> = []
+    @State private var error: String?
+
+    var body: some View {
+        let g = session.groups[groupId]
+        let myId = session.me?.id ?? ""
+        let iOwn = g?.member(myId)?.role == "owner"
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                NavHeader(title: g?.group.name ?? "Members", back: { router.pop() }) {
+                    CircleButton(icon: "gearshape", label: "Group settings") { router.push(.groupSettings(groupId)) }
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Image(systemName: "link").foregroundStyle(T.muted)
+                        Text(link?.replacingOccurrences(of: "https://", with: "").replacingOccurrences(of: "http://", with: "") ?? "Making a link…")
+                            .font(T.num(14)).lineLimit(1).truncationMode(.middle)
+                    }
+                    HStack(spacing: 10) {
+                        GlassButton(title: copied ? "Copied" : "Copy", icon: copied ? "checkmark" : "doc.on.doc", height: 44) {
+                            UIPasteboard.general.string = link
+                            copied = true
+                        }
+                        GlassButton(title: "Share", icon: "square.and.arrow.up", height: 44) {
+                            if let link { share = ShareItem(text: "Join \(g?.group.name ?? "my group") on Tabline: \(link)") }
+                        }
+                    }
+                }
+                .card()
+                .padding(.top, 8)
+                Text("Anyone with the link can join for 14 days.").font(T.ui(13)).foregroundStyle(T.muted).padding(.horizontal, 4).padding(.top, 8)
+
+                SectionLabel(title: "Members", detail: g.map { "\($0.members.count)" })
+                VStack(spacing: 0) {
+                    ForEach(g?.members ?? []) { m in
+                        HStack(spacing: 12) {
+                            Avatar(id: m.id, name: m.name, url: m.avatarUrl, size: 40)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(m.id == myId ? "You" : m.name).font(T.ui(16))
+                                Text(m.role == "owner" ? "Made the group" : m.balanceCents == 0 ? "Settled up" : "Has an open balance").font(T.ui(13)).foregroundStyle(T.muted)
+                            }
+                            Spacer()
+                            if iOwn && m.id != myId {
+                                Menu {
+                                    Button("Remove from group", role: .destructive) { remove(m) }
+                                } label: {
+                                    Image(systemName: "ellipsis").foregroundStyle(T.muted).frame(width: 36, height: 36)
+                                }
+                            }
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                    }
+                }
+                .card(padding: 4)
+                ErrorLine(message: error).padding(.top, 8)
+                GlassButton(title: "Add from your people", icon: "person.badge.plus") { showPeople = true }.padding(.top, 12)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 120)
+        }
+        .screen()
+        .task {
+            if session.groups[groupId] == nil { _ = try? await session.loadGroup(groupId) }
+            await session.loadPeople()
+            struct R: Decodable { let url: String }
+            if let r: R = try? await session.api.post("/groups/\(groupId)/invites", Empty()) { link = r.url }
+        }
+        .sheet(item: $share) { ShareSheet(text: $0.text).presentationDetents([.medium]) }
+        .sheet(isPresented: $showPeople, onDismiss: addPicked) {
+            PeoplePicker(selected: $picked).environment(session).presentationBackground(Color(hex: 0x060607))
+        }
+    }
+
+    private func addPicked() {
+        guard !picked.isEmpty else { return }
+        struct B: Encodable { let emails: [String] }
+        struct R: Decodable { let added: [String]; let needInvite: [String] }
+        let emails = Array(picked)
+        picked = []
+        Task {
+            do {
+                let r: R = try await session.api.post("/groups/\(groupId)/members", B(emails: emails))
+                await session.afterChange(group: groupId)
+                if !r.needInvite.isEmpty, let link {
+                    share = ShareItem(text: "Join \(session.groups[groupId]?.group.name ?? "my group") on Tabline: \(link)")
+                }
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func remove(_ m: Member) {
+        Task {
+            do {
+                try await session.api.delete("/groups/\(groupId)/members/\(m.id)")
+                await session.afterChange(group: groupId)
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+/// 4.5 Group settings, with 4.9 when leaving isn't possible yet.
+struct GroupSettingsView: View {
+    @Environment(Session.self) private var session
+    @Environment(Router.self) private var router
+    let groupId: String
+    @State private var name = ""
+    @State private var error: String?
+    @State private var confirmLeave = false
+    @State private var confirmDelete = false
+    @State private var export: ShareItem?
+
+    var body: some View {
+        let g = session.groups[groupId]
+        let myId = session.me?.id ?? ""
+        let me = g?.member(myId)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                NavHeader(title: "Group settings", back: { router.pop() })
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Name").font(T.ui(14)).foregroundStyle(T.muted)
+                    TextField("", text: $name).font(T.ui(20)).submitLabel(.done).onSubmit(rename)
+                }
+                .card()
+                .padding(.top, 8)
+
+                VStack(spacing: 0) {
+                    row("Members", value: g.map { "\($0.members.count)" }) { router.push(.members(groupId)) }
+                    Divider().overlay(.white.opacity(0.06))
+                    row("Currency", value: "USD", chevron: false) {}
+                }
+                .card(padding: 4).padding(.top, 12)
+
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Simplify payments").font(T.ui(16))
+                            Text("Settle in the fewest payments").font(T.ui(13)).foregroundStyle(T.muted)
+                        }
+                        Spacer()
+                        Toggle("", isOn: .constant(true)).labelsHidden().disabled(true)
+                    }
+                    .padding(12)
+                    Divider().overlay(.white.opacity(0.06))
+                    row("Export as a spreadsheet", value: nil) { if let g { export = ShareItem(text: csv(g)) } }
+                }
+                .card(padding: 4).padding(.top, 12)
+
+                ErrorLine(message: error).padding(.top, 10)
+
+                VStack(spacing: 0) {
+                    Button { confirmLeave = true } label: {
+                        Text("Leave group").font(T.ui(16)).foregroundStyle(T.red).frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                    }
+                    if me?.role == "owner" {
+                        Divider().overlay(.white.opacity(0.06))
+                        Button { confirmDelete = true } label: {
+                            Text("Delete group").font(T.ui(16)).foregroundStyle(T.red).frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                        }
+                    }
+                }
+                .card(padding: 4).padding(.top, 12)
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 120)
+        }
+        .screen()
+        .onAppear { name = g?.group.name ?? "" }
+        .sheet(item: $export) { ShareSheet(text: $0.text).presentationDetents([.medium]) }
+        .alert(me?.balanceCents == 0 ? "Leave \(g?.group.name ?? "group")?" : "You can't leave yet", isPresented: $confirmLeave) {
+            if me?.balanceCents == 0 {
+                Button("Leave", role: .destructive) { leave() }
+                Button("Cancel", role: .cancel) {}
+            } else {
+                Button("OK", role: .cancel) {}
+            }
+        } message: {
+            Text(me?.balanceCents == 0 ? "You'll stop seeing its bills." : "Settle your \(Money.format(abs(me?.balanceCents ?? 0))) first, then you can leave.")
+        }
+        .alert("Delete \(g?.group.name ?? "group")?", isPresented: $confirmDelete) {
+            Button("Delete", role: .destructive) { delete() }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("It disappears for everyone. This only works once everybody is settled up.") }
+    }
+
+    private func row(_ title: String, value: String?, chevron: Bool = true, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title).font(T.ui(16))
+                Spacer()
+                if let value { Text(value).font(T.num(15)).foregroundStyle(T.muted) }
+                if chevron { Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(T.muted) }
+            }
+            .padding(12).contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+    }
+
+    private func rename() {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty else { return }
+        struct B: Encodable { let name: String }
+        Task {
+            do {
+                let _: Empty = try await session.api.patch("/groups/\(groupId)", B(name: n))
+                await session.afterChange(group: groupId)
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func leave() {
+        Task {
+            do {
+                try await session.api.delete("/groups/\(groupId)/members/me")
+                await session.refreshHome()
+                router.groups = []; router.home = []
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func delete() {
+        Task {
+            do {
+                try await session.api.delete("/groups/\(groupId)")
+                await session.refreshHome()
+                router.groups = []; router.home = []
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func csv(_ g: GroupDetail) -> String {
+        let names = Dictionary(uniqueKeysWithValues: g.members.map { ($0.id, $0.name) })
+        var rows = ["Date,Description,Category,Amount,Paid by," + g.members.map(\.name).joined(separator: ",")]
+        for e in g.expenses {
+            let shares = g.members.map { m in Money.typed(e.shares.first { $0.userId == m.id }?.cents ?? 0) }
+            rows.append([e.spentAt.formatted(.iso8601.year().month().day()), "\"\(e.description)\"", CategoryIcon.label(e.category), Money.typed(e.amountCents), names[e.paidBy] ?? ""].joined(separator: ",") + "," + shares.joined(separator: ","))
+        }
+        return rows.joined(separator: "\n")
+    }
+}

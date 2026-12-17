@@ -7,6 +7,8 @@ import { env } from "../env.js";
 
 export type AuthVars = {
   privyId: string;
+  /** The caller's Privy access token, used to act for them on their own wallet. */
+  accessToken: string;
   /** Set when the Privy user has already been registered with POST /me. */
   user: typeof schema.users.$inferSelect | null;
 };
@@ -28,6 +30,7 @@ export const requireAuth = createMiddleware<{ Variables: AuthVars }>(async (c, n
   }
   const [user] = await db.select().from(schema.users).where(eq(schema.users.privyId, privyId));
   c.set("privyId", privyId);
+  c.set("accessToken", token);
   c.set("user", user ?? null);
   await next();
 });
