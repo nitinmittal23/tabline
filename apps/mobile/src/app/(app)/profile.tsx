@@ -4,14 +4,17 @@ import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import { router } from "expo-router";
 import { useState } from "react";
-import { Text, View } from "react-native";
-import { Avatar } from "@/components/Avatar";
+import { ActionSheetIOS, Alert, Pressable, Text, View } from "react-native";
+import { SymbolView } from "expo-symbols";
+import { Avatar, AvatarStack } from "@/components/Avatar";
 import { Glass } from "@/components/Glass";
 import { Money } from "@/components/Money";
 import { PillButton } from "@/components/PillButton";
 import { ErrorText, Field, NavBar, Screen, SectionTitle } from "@/components/ui";
 import { chain } from "@/lib/config";
-import { useMe, useSaveMe } from "@/lib/queries";
+import { pickProfilePhoto } from "@/lib/people";
+import { usePeople, useMe, useSaveMe } from "@/lib/queries";
+import { useSyncContacts } from "@/lib/useSyncContacts";
 import { useUsdcBalance, useWallet } from "@/lib/wallet";
 import { colors, type as t } from "@/theme";
 
@@ -25,15 +28,70 @@ export default function Profile() {
   const user = me.data?.user;
   const [name, setName] = useState(user?.name ?? "");
   const [copied, setCopied] = useState(false);
+  const people = usePeople();
+  const { sync, syncing } = useSyncContacts();
+  const saved = people.data?.contacts ?? [];
+  const favorites = saved.filter((p) => p.favorite);
+  const onTabline = saved.filter((p) => p.user).length;
+
+  const setPhoto = (avatarUrl: string | null) =>
+    user && save.mutate({ name: user.name, avatarUrl }, { onError: (e) => Alert.alert("Couldn't update your photo", e.message) });
+  const changePhoto = async () => {
+    const choose = async () => {
+      const url = await pickProfilePhoto().catch((e: Error) => {
+        Alert.alert("Couldn't open your photos", e.message);
+        return null;
+      });
+      if (url) setPhoto(url);
+    };
+    if (!user?.avatarUrl) return choose();
+    ActionSheetIOS.showActionSheetWithOptions(
+      { options: ["Choose a new photo", "Remove photo", "Cancel"], destructiveButtonIndex: 1, cancelButtonIndex: 2 },
+      (i) => (i === 0 ? choose() : i === 1 ? setPhoto(null) : undefined),
+    );
+  };
 
   return (
     <Screen>
       <NavBar title="Profile" />
       <View style={{ alignItems: "center", gap: 8, marginVertical: 16 }}>
-        <Avatar id={user?.id ?? "me"} name={user?.name ?? "?"} size={84} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Change profile photo" onPress={changePhoto}>
+          <Avatar id={user?.id ?? "me"} name={user?.name ?? "?"} uri={user?.avatarUrl} size={96} />
+          <View style={{ position: "absolute", right: -2, bottom: -2, width: 32, height: 32, borderRadius: 16, backgroundColor: colors.iris, borderWidth: 3, borderColor: colors.midnight, alignItems: "center", justifyContent: "center" }}>
+            <SymbolView name="camera.fill" size={14} tintColor="#fff" />
+          </View>
+        </Pressable>
         <Text style={[t.title, { color: colors.text }]}>{user?.name}</Text>
         {user?.email && <Text style={{ color: colors.textSecondary }}>{user.email}</Text>}
       </View>
+
+      <SectionTitle right={saved.length ? <Text style={{ color: colors.iris, fontWeight: "600" }} onPress={() => router.push("/people")}>See all</Text> : undefined}>
+        People
+      </SectionTitle>
+      <Glass>
+        {saved.length === 0 ? (
+          <Text style={{ color: colors.textSecondary }}>
+            Sync your contacts so you can add friends to groups without typing their email every time.
+          </Text>
+        ) : (
+          <Pressable accessibilityRole="button" accessibilityLabel="See all people" onPress={() => router.push("/people")} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            {favorites.length > 0 && (
+              <AvatarStack people={favorites.map((f) => ({ id: f.user?.id ?? f.email, name: f.name, avatarUrl: f.user?.avatarUrl }))} size={32} max={5} />
+            )}
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: colors.text, fontWeight: "600" }}>
+                {saved.length} {saved.length === 1 ? "person" : "people"} · {favorites.length} favorite{favorites.length === 1 ? "" : "s"}
+              </Text>
+              <Text style={{ color: colors.textTertiary, fontSize: 13, marginTop: 2 }}>{onTabline} already on Tabline</Text>
+            </View>
+            <SymbolView name="chevron.right" size={14} tintColor={colors.textTertiary} />
+          </Pressable>
+        )}
+        <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
+          <PillButton title={syncing ? "Syncing…" : "Sync contacts"} icon="arrow.triangle.2.circlepath" size="md" variant="glass" loading={syncing} onPress={sync} style={{ flex: 1 }} />
+          <PillButton title={saved.length ? "Favorites" : "Add people"} icon={saved.length ? "star.fill" : "plus"} size="md" variant="glass" onPress={() => router.push("/people")} style={{ flex: 1 }} />
+        </View>
+      </Glass>
 
       <SectionTitle>Wallet</SectionTitle>
       <Glass>

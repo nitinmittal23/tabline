@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { bigint, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
 export const splitMode = pgEnum("split_mode", ["equal", "exact", "percent", "shares"]);
 export const settlementStatus = pgEnum("settlement_status", ["pending", "confirmed", "failed"]);
@@ -11,8 +11,24 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   email: text("email"),
   walletAddress: text("wallet_address"),
+  /** Small JPEG as a data URL, set from the profile screen. */
+  avatarUrl: text("avatar_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** People a user has saved (synced from their phone or typed in), so they never retype emails. */
+export const contacts = pgTable(
+  "contacts",
+  {
+    ownerId: uuid("owner_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** Always lowercased. Matched against users.email to tell who is already on Tabline. */
+    email: text("email").notNull(),
+    name: text("name").notNull(),
+    favorite: boolean("favorite").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.ownerId, t.email] })],
+);
 
 export const groups = pgTable("groups", {
   id: uuid("id").primaryKey().defaultRandom(),

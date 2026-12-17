@@ -116,7 +116,7 @@ export default function Settle() {
 
       <View style={styles.center}>
         <View style={styles.people}>
-          {payer && <Avatar id={payer.id} name={payer.name} size={64} />}
+          {payer && <Avatar id={payer.id} name={payer.name} uri={payer.avatarUrl} size={64} />}
           <View style={styles.flow}>
             <View style={styles.dash} />
             <View style={styles.arrowBubble}>
@@ -124,7 +124,7 @@ export default function Settle() {
             </View>
             <View style={styles.dash} />
           </View>
-          {recipient && <Avatar id={recipient.id} name={recipient.name} size={64} />}
+          {recipient && <Avatar id={recipient.id} name={recipient.name} uri={recipient.avatarUrl} size={64} />}
         </View>
         <Text style={{ color: colors.textSecondary, fontSize: 16 }}>You pay {recipient?.name ?? "…"}</Text>
         <Money cents={owed} size={60} />

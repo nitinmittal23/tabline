@@ -22,7 +22,7 @@ export default function Home() {
   const list = groups.data?.groups ?? [];
 
   // Friends across all groups, most recent groups first.
-  const friends = new Map<string, { id: string; name: string }>();
+  const friends = new Map<string, { id: string; name: string; avatarUrl: string | null }>();
   for (const g of list) for (const m of g.members) if (m.id !== me.data?.user?.id && !friends.has(m.id)) friends.set(m.id, m);
 
   return (
@@ -39,7 +39,7 @@ export default function Home() {
             <Text style={[t.title, { color: colors.text }]}>Tabline</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Profile and wallet" onPress={() => router.push("/profile")}>
-            <Avatar id={me.data?.user?.id ?? "me"} name={me.data?.user?.name ?? "?"} size={40} />
+            <Avatar id={me.data?.user?.id ?? "me"} name={me.data?.user?.name ?? "?"} uri={me.data?.user?.avatarUrl} size={40} />
           </Pressable>
         </View>
 
@@ -63,7 +63,7 @@ export default function Home() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 16 }}>
               {[...friends.values()].map((f) => (
                 <View key={f.id} style={{ alignItems: "center", gap: 6, width: 60 }}>
-                  <Avatar id={f.id} name={f.name} size={54} />
+                  <Avatar id={f.id} name={f.name} uri={f.avatarUrl} size={54} />
                   <Text numberOfLines={1} style={{ color: colors.textSecondary, fontSize: 12 }}>
                     {f.name.split(" ")[0]}
                   </Text>

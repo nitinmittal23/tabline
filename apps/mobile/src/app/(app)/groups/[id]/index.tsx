@@ -123,9 +123,9 @@ export default function GroupScreen() {
                   <View key={`${p.fromUserId}-${p.toUserId}`}>
                     {i > 0 && <Divider />}
                     <View style={styles.planRow}>
-                      <Avatar id={from.id} name={from.name} size={32} />
+                      <Avatar id={from.id} name={from.name} uri={from.avatarUrl} size={32} />
                       <SymbolView name="arrow.right" size={12} tintColor={colors.textTertiary} />
-                      <Avatar id={to.id} name={to.name} size={32} />
+                      <Avatar id={to.id} name={to.name} uri={to.avatarUrl} size={32} />
                       <Text style={{ flex: 1, color: colors.textSecondary }} numberOfLines={1}>
                         {names.get(from.id)} {mine ? "pay" : "pays"} {names.get(to.id) === "You" ? "you" : names.get(to.id)}
                       </Text>

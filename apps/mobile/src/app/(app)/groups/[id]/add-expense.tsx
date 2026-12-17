@@ -137,7 +137,7 @@ export default function AddExpense() {
             onPress={() => setPaidBy(m.id)}
             style={[styles.chip, m.id === payer && styles.chipOn]}
           >
-            <Avatar id={m.id} name={m.name} size={26} />
+            <Avatar id={m.id} name={m.name} uri={m.avatarUrl} size={26} />
             <Text style={{ color: colors.text, fontWeight: "600", fontSize: 14 }}>{m.id === myId ? "You" : m.name.split(" ")[0]}</Text>
           </Pressable>
         ))}
@@ -163,7 +163,7 @@ export default function AddExpense() {
             <View key={m.id}>
               {i > 0 && <Divider />}
               <View style={styles.memberRow}>
-                <Avatar id={m.id} name={m.name} size={34} />
+                <Avatar id={m.id} name={m.name} uri={m.avatarUrl} size={34} />
                 <View style={{ flex: 1 }}>
                   <Text style={{ color: colors.text, fontWeight: "600", fontSize: 16 }}>{m.id === myId ? "You" : m.name}</Text>
                   <Text style={{ color: colors.textTertiary, fontSize: 13, fontVariant: ["tabular-nums"] }}>{formatUsd(share)}</Text>

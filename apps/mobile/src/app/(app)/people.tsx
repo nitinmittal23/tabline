@@ -1,0 +1,139 @@
+import * as Haptics from "expo-haptics";
+import { useMemo, useState } from "react";
+import { ActivityIndicator, Alert, Text, View } from "react-native";
+import { Glass } from "@/components/Glass";
+import { PersonRow, StarButton } from "@/components/PersonRow";
+import { PillButton } from "@/components/PillButton";
+import { Divider, Empty, ErrorText, Field, NavBar, Screen, SectionTitle } from "@/components/ui";
+import type { SavedPerson } from "@/lib/api";
+import { inviteToTabline, isEmail } from "@/lib/people";
+import { useSyncContacts } from "@/lib/useSyncContacts";
+import { usePeople, useRemovePerson, useSavePeople, useSetFavorite } from "@/lib/queries";
+import { colors } from "@/theme";
+
+/** Long lists stay snappy: search narrows it down past this many rows. */
+const SHOWN = 150;
+
+export default function People() {
+  const people = usePeople();
+  const save = useSavePeople();
+  const fav = useSetFavorite();
+  const remove = useRemovePerson();
+  const { sync, syncing } = useSyncContacts();
+  const [query, setQuery] = useState("");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+
+  const list = people.data?.contacts ?? [];
+  const groups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const hits = q ? list.filter((p) => p.name.toLowerCase().includes(q) || p.email.includes(q)) : list;
+    return [
+      { title: "Favorites", rows: hits.filter((p) => p.favorite) },
+      { title: "On Tabline", rows: hits.filter((p) => !p.favorite && p.user) },
+      { title: "Invite to Tabline", rows: hits.filter((p) => !p.favorite && !p.user) },
+    ].filter((g) => g.rows.length > 0);
+  }, [list, query]);
+
+  const confirmRemove = (p: SavedPerson) =>
+    Alert.alert(`Remove ${p.name}?`, "They'll disappear from your people. Groups you share aren't affected.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Remove", style: "destructive", onPress: () => remove.mutate(p.email) },
+    ]);
+
+  let budget = SHOWN;
+  return (
+    <Screen>
+      <NavBar title="People" />
+
+      <Glass>
+        <Text style={{ color: colors.textSecondary, marginBottom: 12 }}>
+          Sync once and you'll never type an email again. Star the people you split with most and they'll show up first when you make a group.
+        </Text>
+        <PillButton title={syncing ? "Syncing…" : "Sync phone contacts"} icon="person.crop.circle.badge.plus" size="md" loading={syncing} onPress={sync} />
+      </Glass>
+
+      <SectionTitle>Add someone</SectionTitle>
+      <Glass style={{ gap: 12 }}>
+        <Field label="Name" placeholder="Priya" value={name} onChangeText={setName} maxLength={80} />
+        <Field
+          label="Email"
+          placeholder="priya@example.com"
+          value={email}
+          onChangeText={setEmail}
+          autoCapitalize="none"
+          keyboardType="email-address"
+          autoComplete="email"
+        />
+        <ErrorText error={save.error} />
+        <PillButton
+          title="Add"
+          variant="glass"
+          size="md"
+          disabled={!isEmail(email)}
+          loading={save.isPending && !syncing}
+          onPress={() => {
+            const e = email.trim().toLowerCase();
+            save.mutate([{ email: e, name: name.trim() || e.split("@")[0]! }], {
+              onSuccess: () => {
+                setName("");
+                setEmail("");
+              },
+            });
+          }}
+        />
+      </Glass>
+
+      {list.length > 8 && (
+        <View style={{ marginTop: 20 }}>
+          <Field label="Search" placeholder="Name or email" value={query} onChangeText={setQuery} autoCapitalize="none" />
+        </View>
+      )}
+
+      {people.isLoading ? (
+        <ActivityIndicator color={colors.text} style={{ marginTop: 32 }} />
+      ) : list.length === 0 ? (
+        <Empty symbol="person.2" title="No people yet" body="Sync your contacts or add someone by email to get started." />
+      ) : (
+        groups.map((g) => {
+          const rows = g.rows.slice(0, Math.max(0, budget));
+          budget -= rows.length;
+          if (rows.length === 0) return null;
+          return (
+            <View key={g.title}>
+              <SectionTitle>{`${g.title} · ${g.rows.length}`}</SectionTitle>
+              <Glass style={{ paddingVertical: 4 }}>
+                {rows.map((p, i) => (
+                  <View key={p.email}>
+                    {i > 0 && <Divider />}
+                    <PersonRow
+                      person={p}
+                      onLongPress={() => confirmRemove(p)}
+                      right={
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+                          {!p.user && <PillButton title="Invite" size="sm" variant="glass" onPress={() => inviteToTabline(p.name)} />}
+                          <StarButton
+                            on={p.favorite}
+                            label={p.favorite ? `Unfavorite ${p.name}` : `Favorite ${p.name}`}
+                            onPress={() => {
+                              Haptics.selectionAsync();
+                              fav.mutate({ email: p.email, favorite: !p.favorite });
+                            }}
+                          />
+                        </View>
+                      }
+                    />
+                  </View>
+                ))}
+              </Glass>
+            </View>
+          );
+        })
+      )}
+      {list.length > 0 && <Text style={{ color: colors.textTertiary, textAlign: "center", marginTop: 12, fontSize: 13 }}>Press and hold someone to remove them.</Text>}
+      {budget < 0 || groups.reduce((n, g) => n + g.rows.length, 0) > SHOWN ? (
+        <Text style={{ color: colors.textTertiary, textAlign: "center", marginTop: 12 }}>Search to see everyone.</Text>
+      ) : null}
+    </Screen>
+  );
+}

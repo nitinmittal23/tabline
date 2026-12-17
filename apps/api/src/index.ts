@@ -4,6 +4,7 @@ import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { logger } from "hono/logger";
 import { env } from "./env.js";
+import { contactRoutes } from "./routes/contacts.js";
 import { groupRoutes } from "./routes/groups.js";
 import { inviteRoutes } from "./routes/invites.js";
 import { me } from "./routes/me.js";
@@ -13,6 +14,7 @@ const app = new Hono()
   .use(cors())
   .get("/health", (c) => c.json({ ok: true }))
   .route("/me", me)
+  .route("/contacts", contactRoutes)
   .route("/groups", groupRoutes)
   .route("/invites", inviteRoutes);
 

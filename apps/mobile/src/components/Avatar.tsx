@@ -1,5 +1,5 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View } from "react-native";
 import { colors, gradientFor } from "@/theme";
 
 export function initials(name: string) {
@@ -7,7 +7,20 @@ export function initials(name: string) {
   return ((parts[0]?.[0] ?? "?") + (parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "")).toUpperCase();
 }
 
-export function Avatar({ id, name, size = 40, ring }: { id: string; name: string; size?: number; ring?: boolean }) {
+export function Avatar({
+  id,
+  name,
+  size = 40,
+  ring,
+  uri,
+}: {
+  id: string;
+  name: string;
+  size?: number;
+  ring?: boolean;
+  /** Profile photo; falls back to initials on a gradient. */
+  uri?: string | null;
+}) {
   return (
     <View
       accessibilityLabel={name}
@@ -30,18 +43,19 @@ export function Avatar({ id, name, size = 40, ring }: { id: string; name: string
       <View style={styles.center}>
         <Text style={{ color: "#fff", fontWeight: "700", fontSize: size * 0.38 }}>{initials(name)}</Text>
       </View>
+      {uri ? <Image source={{ uri }} style={[StyleSheet.absoluteFill, { borderRadius: size / 2 }]} /> : null}
     </View>
   );
 }
 
-export function AvatarStack({ people, size = 28, max = 4 }: { people: { id: string; name: string }[]; size?: number; max?: number }) {
+export function AvatarStack({ people, size = 28, max = 4 }: { people: { id: string; name: string; avatarUrl?: string | null }[]; size?: number; max?: number }) {
   const shown = people.slice(0, max);
   const extra = people.length - shown.length;
   return (
     <View style={{ flexDirection: "row" }}>
       {shown.map((p, i) => (
         <View key={p.id} style={{ marginLeft: i === 0 ? 0 : -size * 0.32 }}>
-          <Avatar id={p.id} name={p.name} size={size} ring />
+          <Avatar id={p.id} name={p.name} size={size} ring uri={p.avatarUrl} />
         </View>
       ))}
       {extra > 0 && (

@@ -1,5 +1,5 @@
 import { computeShares, SplitError } from "@tabline/core";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { randomBytes } from "node:crypto";
@@ -11,14 +11,17 @@ import { mustUser, requireAuth, type AuthVars } from "../lib/auth.js";
 import { chain, verifyUsdcTransfer } from "../lib/chain.js";
 import { isMember, loadLedgers } from "../lib/ledger.js";
 import { zValidator } from "../lib/validate.js";
+import { usersByEmail } from "./contacts.js";
 
-const { groups, groupMembers, invites, expenses, expenseShares, settlements, users } = schema;
+const { groups, groupMembers, invites, expenses, expenseShares, settlements, users, contacts } = schema;
 
 const INVITE_TTL_DAYS = 14;
 
 const NewGroup = z.object({
   name: z.string().trim().min(1).max(40),
   symbol: z.string().max(60).optional(),
+  /** Emails from my saved people. Those already on Tabline join right away; the rest get the invite link. */
+  memberEmails: z.array(z.string().trim().toLowerCase().email()).max(100).optional(),
 });
 
 const NewExpense = z.object({
@@ -54,7 +57,7 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
     const list = [...ledgers.values()]
       .map((l) => ({
         ...l.group,
-        members: l.members.map((m) => ({ id: m.id, name: m.name })),
+        members: l.members.map((m) => ({ id: m.id, name: m.name, avatarUrl: m.avatarUrl })),
         myBalanceCents: l.members.find((m) => m.id === me.id)?.balanceCents ?? 0,
         lastActivityAt: l.expenses[0]?.spentAt ?? l.group.createdAt,
       }))
@@ -67,12 +70,25 @@ export const groupRoutes = new Hono<{ Variables: AuthVars }>()
   .post("/", zValidator(NewGroup), async (c) => {
     const me = mustUser(c.get("user"));
     const body = c.req.valid("json");
+    // Only people I've saved can be added directly, so a group can't be used to pull in strangers.
+    const wanted = [...new Set(body.memberEmails ?? [])].filter((e) => e !== me.email?.toLowerCase());
+    const saved = wanted.length
+      ? new Set(
+          (await db.select({ email: contacts.email }).from(contacts).where(and(eq(contacts.ownerId, me.id), inArray(contacts.email, wanted)))).map(
+            (r) => r.email,
+          ),
+        )
+      : new Set<string>();
+    const onTabline = await usersByEmail(wanted.filter((e) => saved.has(e)));
     const group = await db.transaction(async (tx) => {
       const [g] = await tx.insert(groups).values({ name: body.name, symbol: body.symbol, createdBy: me.id }).returning();
-      await tx.insert(groupMembers).values({ groupId: g!.id, userId: me.id, role: "owner" });
+      await tx.insert(groupMembers).values([
+        { groupId: g!.id, userId: me.id, role: "owner" as const },
+        ...[...onTabline.values()].filter((u) => u.id !== me.id).map((u) => ({ groupId: g!.id, userId: u.id })),
+      ]).onConflictDoNothing();
       return g!;
     });
-    return c.json({ group }, 201);
+    return c.json({ group, added: [...onTabline.keys()], needInvite: wanted.filter((e) => !onTabline.has(e)) }, 201);
   })
 
   .get("/:id", async (c) => {

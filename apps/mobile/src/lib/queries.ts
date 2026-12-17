@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useApi, type GroupDetail, type GroupSummary, type InvitePreview, type SplitMode, type User } from "./api";
+import { useApi, type GroupDetail, type GroupSummary, type InvitePreview, type SavedPerson, type SplitMode, type User } from "./api";
 
 export const keys = {
   me: ["me"] as const,
   groups: ["groups"] as const,
   group: (id: string) => ["group", id] as const,
   invite: (token: string) => ["invite", token] as const,
+  people: ["people"] as const,
 };
 
 export function useMe(enabled = true) {
@@ -17,7 +18,7 @@ export function useSaveMe() {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { name: string; email?: string; walletAddress?: string }) =>
+    mutationFn: (body: { name: string; email?: string; walletAddress?: string; avatarUrl?: string | null }) =>
       api<{ user: User }>("/me", { method: "PUT", body }),
     onSuccess: (data) => qc.setQueryData(keys.me, data),
   });
@@ -41,7 +42,8 @@ export function useCreateGroup() {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { name: string; symbol: string }) => api<{ group: { id: string } }>("/groups", { method: "POST", body }),
+    mutationFn: (body: { name: string; symbol: string; memberEmails?: string[] }) =>
+      api<{ group: { id: string }; added: string[]; needInvite: string[] }>("/groups", { method: "POST", body }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.groups }),
   });
 }
@@ -123,3 +125,28 @@ export function useVerifySettlement(groupId: string) {
     onSuccess: invalidate,
   });
 }
+
+export function usePeople() {
+  const api = useApi();
+  return useQuery({ queryKey: keys.people, queryFn: () => api<{ contacts: SavedPerson[] }>("/contacts") });
+}
+
+/** Every people mutation returns the full, freshly sorted list, so the cache is just replaced. */
+function usePeopleMutation<V>(fn: (api: ReturnType<typeof useApi>, v: V) => Promise<{ contacts: SavedPerson[] }>) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (v: V) => fn(api, v), onSuccess: (data) => qc.setQueryData(keys.people, data) });
+}
+
+export const useSavePeople = () =>
+  usePeopleMutation((api, contacts: { email: string; name: string }[]) =>
+    api<{ contacts: SavedPerson[] }>("/contacts", { method: "POST", body: { contacts } }),
+  );
+
+export const useSetFavorite = () =>
+  usePeopleMutation((api, v: { email: string; favorite: boolean }) =>
+    api<{ contacts: SavedPerson[] }>(`/contacts/${encodeURIComponent(v.email)}`, { method: "PATCH", body: { favorite: v.favorite } }),
+  );
+
+export const useRemovePerson = () =>
+  usePeopleMutation((api, email: string) => api<{ contacts: SavedPerson[] }>(`/contacts/${encodeURIComponent(email)}`, { method: "DELETE" }));

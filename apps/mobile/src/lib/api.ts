@@ -2,13 +2,21 @@ import { usePrivy } from "@privy-io/expo";
 import { useCallback } from "react";
 import { config } from "./config";
 
-export type User = { id: string; name: string; email: string | null; walletAddress: string | null };
+export type User = { id: string; name: string; email: string | null; walletAddress: string | null; avatarUrl: string | null };
+
+/** Someone I've saved, synced from my phone or added by hand. `user` is set when they're already on Tabline. */
+export type SavedPerson = {
+  email: string;
+  name: string;
+  favorite: boolean;
+  user: { id: string; name: string; avatarUrl: string | null } | null;
+};
 
 export type GroupSummary = {
   id: string;
   name: string;
   symbol: string;
-  members: { id: string; name: string }[];
+  members: { id: string; name: string; avatarUrl: string | null }[];
   myBalanceCents: number;
   lastActivityAt: string;
 };
@@ -17,7 +25,7 @@ export type SplitMode = "equal" | "exact" | "percent" | "shares";
 
 export type GroupDetail = {
   group: { id: string; name: string; symbol: string; createdAt: string };
-  members: { id: string; name: string; walletAddress: string | null; role: "owner" | "member"; balanceCents: number }[];
+  members: { id: string; name: string; walletAddress: string | null; avatarUrl: string | null; role: "owner" | "member"; balanceCents: number }[];
   expenses: {
     id: string;
     description: string;

@@ -8,6 +8,13 @@
       "when": 1797489241141,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797498666120,
+      "tag": "0001_contacts_and_avatars",
+      "breakpoints": true
     }
   ]
 }

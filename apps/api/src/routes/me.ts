@@ -11,6 +11,8 @@ const Body = z.object({
   name: z.string().trim().min(1).max(40),
   email: z.string().email().optional(),
   walletAddress: z.string().regex(/^0x[0-9a-fA-F]{40}$/).optional(),
+  /** A small JPEG as a data URL (the app resizes to 256px first), or null to remove it. */
+  avatarUrl: z.string().regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/).max(300_000).nullable().optional(),
 });
 
 export const me = new Hono<{ Variables: AuthVars }>()
@@ -30,14 +32,19 @@ export const me = new Hono<{ Variables: AuthVars }>()
     if (existing) {
       const [user] = await db
         .update(schema.users)
-        .set({ name: body.name, email: body.email ?? existing.email, walletAddress: body.walletAddress ?? existing.walletAddress })
+        .set({
+          name: body.name,
+          email: body.email ?? existing.email,
+          walletAddress: body.walletAddress ?? existing.walletAddress,
+          avatarUrl: body.avatarUrl === undefined ? existing.avatarUrl : body.avatarUrl,
+        })
         .where(eq(schema.users.id, existing.id))
         .returning();
       return c.json({ user });
     }
     const [user] = await db
       .insert(schema.users)
-      .values({ privyId: c.get("privyId"), name: body.name, email: body.email, walletAddress: body.walletAddress })
+      .values({ privyId: c.get("privyId"), name: body.name, email: body.email, walletAddress: body.walletAddress, avatarUrl: body.avatarUrl ?? null })
       .returning();
     return c.json({ user }, 201);
   });
