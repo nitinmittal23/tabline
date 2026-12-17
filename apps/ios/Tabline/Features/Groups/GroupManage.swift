@@ -333,6 +333,14 @@ struct GroupSettingsView: View {
     @State private var confirmLeave = false
     @State private var confirmDelete = false
     @State private var export: ShareItem?
+    @State private var saving = false
+    @State private var saved = false
+    @FocusState private var nameFocused: Bool
+
+    private var nameChanged: Bool {
+        let n = name.trimmingCharacters(in: .whitespaces)
+        return !n.isEmpty && n != session.groups[groupId]?.group.name
+    }
 
     var body: some View {
         let g = session.groups[groupId]
@@ -343,7 +351,17 @@ struct GroupSettingsView: View {
                 NavHeader(title: "Group settings", back: { router.pop() })
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Name").font(T.ui(14)).foregroundStyle(T.muted)
-                    TextField("", text: $name).font(T.ui(20)).submitLabel(.done).onSubmit(rename)
+                    HStack(spacing: 10) {
+                        TextField("", text: $name).font(T.ui(20)).submitLabel(.done).onSubmit(rename).focused($nameFocused)
+                        if nameChanged {
+                            RowButton(title: saving ? "Saving…" : "Save", primary: true) { rename() }
+                                .transition(.scale.combined(with: .opacity))
+                        } else if saved {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(T.green).transition(.scale.combined(with: .opacity))
+                        }
+                    }
+                    .animation(.spring(response: 0.3, dampingFraction: 0.8), value: nameChanged)
+                    .animation(.spring(response: 0.3, dampingFraction: 0.8), value: saved)
                 }
                 .card()
                 .padding(.top, 8)
@@ -356,16 +374,6 @@ struct GroupSettingsView: View {
                 .card(padding: 4).padding(.top, 12)
 
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Simplify payments").font(T.ui(16))
-                            Text("Settle in the fewest payments").font(T.ui(13)).foregroundStyle(T.muted)
-                        }
-                        Spacer()
-                        Toggle("", isOn: .constant(true)).labelsHidden().disabled(true)
-                    }
-                    .padding(12)
-                    Divider().overlay(.white.opacity(0.06))
                     row("Export as a spreadsheet", value: nil) { if let g { export = ShareItem(text: csv(g)) } }
                 }
                 .card(padding: 4).padding(.top, 12)
@@ -422,12 +430,19 @@ struct GroupSettingsView: View {
 
     private func rename() {
         let n = name.trimmingCharacters(in: .whitespaces)
-        guard !n.isEmpty else { return }
+        guard !n.isEmpty, nameChanged else { return }
         struct B: Encodable { let name: String }
+        saving = true
+        nameFocused = false
         Task {
+            defer { saving = false }
             do {
                 let _: Empty = try await session.api.patch("/groups/\(groupId)", B(name: n))
                 await session.afterChange(group: groupId)
+                Haptics.success()
+                saved = true
+                try? await Task.sleep(for: .seconds(2))
+                saved = false
             } catch { self.error = error.localizedDescription }
         }
     }
